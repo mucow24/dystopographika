@@ -8,12 +8,11 @@ namespace Dystopographika
     /// </summary>
     public sealed class Heightmap
     {
-        public Heightmap(int width, int height, float[] values, Mark[] marks = null, bool looksLegacy = false)
+        public Heightmap(int width, int height, float[] values, Mark[] marks = null)
         {
             if (values.Length != width * height || (marks != null && marks.Length != values.Length))
                 throw new ArgumentException($"A {width} x {height} heightmap needs {width * height} values, not {values.Length}.");
             Marks = marks;
-            LooksLegacy = looksLegacy;
             Width = width;
             Height = height;
             Values = values;
@@ -40,9 +39,6 @@ namespace Dystopographika
         public Mark[] Marks { get; }
 
         public bool IsPainted => Marks != null;
-
-        /// <summary>Whether the picture looks like a painted map from before grey meant height everywhere (see PaintedMap).</summary>
-        public bool LooksLegacy { get; }
 
         public float this[int x, int y] => Values[y * Width + x];
 

@@ -68,10 +68,9 @@ Save it as a 16-bit PNG and choose it with **Browse** in place of the heightmap.
 The cursors still divide everything that has no tint, so they can be moved
 afterwards without painting again.
 
-A painted map exported by an earlier version had flat blue and green, and its
-grey was measured from the city plane. The window says so when it sees one. Press
-**Convert an old painted map** to write it anew and set the cursors to match; the
-landscape comes out as it did before.
+A painted map exported before grey meant height everywhere (flat blue and green,
+with mid-grey level with the city) is no longer read as it was painted. Export it
+again from its heightmap.
 
 ### Where buildings can stand
 

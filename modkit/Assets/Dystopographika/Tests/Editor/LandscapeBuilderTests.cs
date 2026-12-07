@@ -990,49 +990,6 @@ namespace Dystopographika.Tests
             for (int x = 0; x < size; x++) Assert.GreaterOrEqual(map[x, 16], 0.5f - 1e-4f, $"column {x}: nothing of the black under the mark");
         }
 
-        // A painted map of the old kind: flat blue and green, and grey from black at the
-        // waterline through mid-grey at the plane to white at the peak.
-        [Test]
-        public void ImportLegacyPaintedMap_WritesThePictureAnew_AndSetsTheCursorsItWasAlwaysReadWith()
-        {
-            // Flat blue, flat green, black, and a light grey halfway up to the peak.
-            ushort[] old = { 6554, 22937, 55705, 9830, 49151, 16384, 0, 0, 0, 49151, 49151, 49151 };
-            string legacy = Path.Combine(Path.GetTempPath(), "Dystopographika Test Legacy.png");
-            string converted = Path.Combine(Path.GetTempPath(), "Dystopographika Test Converted.png");
-            LandscapeSettings settings = Settings();
-            settings.water = 0.05f;
-            settings.planeStart = 0.1f;
-            settings.planeEnd = 0.9f;
-            settings.waterPlane = false;
-            try
-            {
-                File.WriteAllBytes(legacy, HeightmapFile.EncodeRgb16(4, 1, old));
-                Assert.IsTrue(HeightmapFile.Load(legacy).LooksLegacy);
-
-                LandscapeBuilder.ImportLegacyPaintedMap(settings, legacy, converted);
-
-                Assert.AreEqual(converted, settings.heightmapPath);
-                Assert.AreEqual(0.2f, settings.water);
-                Assert.AreEqual(0.4f, settings.planeStart);
-                Assert.AreEqual(0.6f, settings.planeEnd);
-                Assert.IsTrue(settings.waterPlane, "something in it is blue");
-
-                Heightmap read = HeightmapFile.Load(converted);
-                Assert.IsTrue(read.IsPainted);
-                Assert.IsFalse(read.LooksLegacy);
-                Heightmap map = LandscapeBuilder.Marked(read, settings);
-                Assert.AreEqual(0f, map.Values[0], "water");
-                Assert.AreEqual(0.5f, map.Values[1], 1e-6f, "plane");
-                Assert.AreEqual(0.201f, map.Values[2], 1e-4f, "black: land, just above the waterline");
-                Assert.AreEqual(0.8f, map.Values[3], 1e-4f, "halfway from the plane to the peak");
-            }
-            finally
-            {
-                File.Delete(legacy);
-                File.Delete(converted);
-            }
-        }
-
         // Smoothing is in pixels of the heightmap file, and a Gaussian falls to
         // exp(-1 / 2σ²) of its peak one pixel out. The terrain here is the file's size.
         [Test]

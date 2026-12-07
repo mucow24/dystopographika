@@ -28,18 +28,6 @@ namespace Dystopographika
             return painted ?? new Heightmap(width, height, values);
         }
 
-        /// <summary>
-        /// Decodes a painted map of the old kind (see PaintedMap) as plain values at its
-        /// fixed levels, and says whether anything in it is water.
-        /// </summary>
-        public static Heightmap DecodeLegacyPaintedMap(byte[] file, out bool anyWater)
-        {
-            anyWater = false;
-            Channels(file, out int width, out int height, out float[] values, out float[] green, out float[] blue);
-            Heightmap map = green != null ? PaintedMap.ReadLegacy(width, height, values, green, blue, out anyWater) : null;
-            return map ?? throw new InvalidDataException("Nothing in this picture is blue or green, so it is not a painted map.");
-        }
-
         /// <summary>The picture's red channel, or its grey, and its green and blue channels if it is in colour.</summary>
         static void Channels(byte[] file, out int width, out int height, out float[] values, out float[] green, out float[] blue)
         {

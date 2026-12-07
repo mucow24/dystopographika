@@ -144,25 +144,6 @@ namespace Dystopographika
         }
 
         /// <summary>
-        /// Brings over a painted map of the old kind (see PaintedMap): writes it anew to
-        /// `path`, and sets the settings to that file and to the cursors such a picture
-        /// was always read with, and to water if anything in it is blue. Made from the
-        /// new file with those settings, the landscape is what the old file gave.
-        /// </summary>
-        public static void ImportLegacyPaintedMap(LandscapeSettings settings, string legacyPath, string path)
-        {
-            Heightmap values = HeightmapFile.DecodeLegacyPaintedMap(File.ReadAllBytes(legacyPath), out bool anyWater);
-            ushort[] picture = PaintedMap.Paint(values, values, anyWater ? PaintedMap.LegacyWater : 0f, PaintedMap.LegacyPlaneStart, PaintedMap.LegacyPlaneEnd);
-            File.WriteAllBytes(path, HeightmapFile.EncodeRgb16(values.Width, values.Height, picture));
-
-            settings.heightmapPath = path;
-            settings.water = PaintedMap.LegacyWater;
-            settings.planeStart = PaintedMap.LegacyPlaneStart;
-            settings.planeEnd = PaintedMap.LegacyPlaneEnd;
-            settings.waterPlane = anyWater;
-        }
-
-        /// <summary>
         /// Makes the landscape, compiles the mod and copies it into installFolder. It is
         /// always made afresh: skipping that when the settings looked unchanged let a newer
         /// tool, or a newer heightmap under the same name, go uncompiled.

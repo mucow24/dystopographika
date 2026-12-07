@@ -33,9 +33,6 @@ namespace Dystopographika
         [NonSerialized] string loadedPath;
         [NonSerialized] DateTime loadedTime;
         [NonSerialized] Heightmap source;
-        // The settings the map is made with. For a heightmap, `settings` itself. A painted
-        // map brings its own cursors and water, and this is then a copy with those.
-        [NonSerialized] LandscapeSettings shown;
         [NonSerialized] string heightmapNote = "";
         [NonSerialized] bool heightmapFailed;
         [NonSerialized] int[] histogram;
@@ -99,7 +96,6 @@ namespace Dystopographika
             if (Event.current.type == EventType.Layout || problems == null)
             {
                 LoadHeightmap();
-                shown = settings;
                 problems = settings.Problems(source);
                 // Only while nothing is being dragged or typed, so a cursor never jumps out from under the pointer.
                 bool atRest = GUIUtility.hotControl == 0 && !EditorGUIUtility.editingTextField;
@@ -178,9 +174,6 @@ namespace Dystopographika
                     heightmapNote += " A painted map: how light a pixel is gives its height, as on any heightmap. "
                         + "What is tinted green is city plane and what is tinted blue is under water, whatever its height. "
                         + "The cursors divide the rest.";
-                if (raw.LooksLegacy)
-                    heightmapNote += " This looks like a painted map from an earlier version, in which grey was measured from the city plane. "
-                        + "Press \"Convert an old painted map\" below, or it will come out wrong.";
                 if (resolution != raw.Width) heightmapNote += $" The terrain will be resampled to {resolution} x {resolution}.";
                 if (bits == 8) heightmapNote += " An 8-bit file has only 256 height levels, so flat land can come out terraced. Use a 16-bit PNG if you can.";
             }
@@ -217,7 +210,7 @@ namespace Dystopographika
                 "Blue is under water and green is the city plane."
                 + $" Drag the {(settings.waterPlane ? "three" : "two")} cursors on the bar."
                 + (Painted ? " What the picture marks stays as marked." : "")
-                + (shown.waterPlane ? $" Water covers {waterFraction:P0} of the map." : "")
+                + (settings.waterPlane ? $" Water covers {waterFraction:P0} of the map." : "")
                 + (settings.speckSize > 0 ? " Brighter green is what the speck filter filled." : "")
                 + (buildableFrom > 0f ? " Tinted red is where nothing can be built." : ""),
                 EditorStyles.wordWrappedMiniLabel);
@@ -232,26 +225,6 @@ namespace Dystopographika
 
             if (GUILayout.Button(new GUIContent("Export as a painted map", "Saves this map as a picture to paint on in an image editor: the heightmap in grey, tinted blue where it is under water and green on the city plane. Paint blue or green over anything to make it water or plane, or paint grey to change a height. Save it as a 16-bit PNG and choose it with Browse above.")))
                 ExportPaintedMap();
-            if (Painted && GUILayout.Button(new GUIContent("Convert an old painted map", "For a painted map exported by an earlier version, in which blue and green were flat colours and grey was measured from the city plane. Writes it anew as it is painted now, chooses the new file, and sets the cursors to match.")))
-                ConvertOldPaintedMap();
-        }
-
-        void ConvertOldPaintedMap()
-        {
-            string name = Path.GetFileNameWithoutExtension(settings.heightmapPath) + " converted";
-            string chosen = EditorUtility.SaveFilePanel("Save the converted painted map", FolderOf(settings.heightmapPath), name, "png");
-            if (chosen == "") return;
-            try
-            {
-                LandscapeBuilder.ImportLegacyPaintedMap(settings, settings.heightmapPath, chosen);
-                status = $"Wrote the painted map anew to {chosen} and chose it. The cursors are set to match it.";
-                statusIsError = false;
-            }
-            catch (Exception e)
-            {
-                status = e.Message;
-                statusIsError = true;
-            }
         }
 
         void ExportPaintedMap()
@@ -283,13 +256,13 @@ namespace Dystopographika
                 DestroyImmediate(previewTexture);
                 previewTexture = new Texture2D(previewMap.Width, previewMap.Height, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
             }
-            Heightmap filled = LandscapeBuilder.WithoutSpecks(previewMap, source.Width, shown);
-            buildableFrom = shown.BuildableFrom;
-            previewTexture.SetPixels32(Preview.Paint(filled, shown.Waterline, shown.planeStart, shown.planeEnd, previewMap, buildableFrom));
+            Heightmap filled = LandscapeBuilder.WithoutSpecks(previewMap, source.Width, settings);
+            buildableFrom = settings.BuildableFrom;
+            previewTexture.SetPixels32(Preview.Paint(filled, settings.Waterline, settings.planeStart, settings.planeEnd, previewMap, buildableFrom));
             previewTexture.Apply();
-            planeFraction = Preview.PlaneFraction(filled, shown.planeStart, shown.planeEnd, settings.BuildAreaFraction);
+            planeFraction = Preview.PlaneFraction(filled, settings.planeStart, settings.planeEnd, settings.BuildAreaFraction);
             buildableFraction = Preview.BuildableFraction(filled, buildableFrom, settings.BuildAreaFraction);
-            waterFraction = Preview.WaterFraction(filled, shown.Waterline);
+            waterFraction = Preview.WaterFraction(filled, settings.Waterline);
             previewStale = false;
         }
 
@@ -432,12 +405,12 @@ namespace Dystopographika
                     settings.buildableDepthMetres));
                 if (!showBuildingNote) return;
 
-                string note = shown.BuildableFrom <= 0f
+                string note = settings.BuildableFrom <= 0f
                     ? "Nothing on the map lies deeper, so buildings can stand anywhere."
                     : $"Buildings can stand on {buildableFraction:P0} of the {settings.mapSize}% build area.";
                 // With water the ground does not go down evenly, and most depths come to the same thing.
-                if (shown.waterPlane)
-                    note += $" On a map with water the land lies within {InMetres(shown.WaterDrop)} of the city and the sea bed {InMetres(shown.BedDrop)} under it, with nothing in between: any depth between the two keeps buildings off the water and on all of the land.";
+                if (settings.waterPlane)
+                    note += $" On a map with water the land lies within {InMetres(settings.WaterDrop)} of the city and the sea bed {InMetres(settings.BedDrop)} under it, with nothing in between: any depth between the two keeps buildings off the water and on all of the land.";
                 EditorGUILayout.LabelField(" ", note, EditorStyles.wordWrappedMiniLabel);
             }
         }
@@ -451,10 +424,10 @@ namespace Dystopographika
             EditorGUILayout.LabelField("Vertical scale", EditorStyles.boldLabel);
             settings.peakHeightMetres = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Max height above plane (m)", "How far the heightmap's highest point rises above the city plane, in metres. Everything above the plane is scaled to it. On a painted map, the height of white."), settings.peakHeightMetres));
             // Only a dry map has one. With water, the sea bed lies at a fixed level just under it.
-            using (new EditorGUI.DisabledScope(shown.waterPlane))
+            using (new EditorGUI.DisabledScope(settings.waterPlane))
                 settings.lowestDepthMetres = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("Max depth below plane (m)", "How far the heightmap's lowest point drops below the city plane, in metres. Everything below the plane is scaled to it. On a painted map, the depth of black. For a dry map only: with water, the water and the sea bed lie at fixed levels just under the city."), settings.lowestDepthMetres));
-            if (shown.waterPlane)
-                EditorGUILayout.LabelField(" ", $"With water, the water lies {InMetres(shown.WaterDrop)} under the city and the sea bed {InMetres(shown.BedDrop)}.", EditorStyles.wordWrappedMiniLabel);
+            if (settings.waterPlane)
+                EditorGUILayout.LabelField(" ", $"With water, the water lies {InMetres(settings.WaterDrop)} under the city and the sea bed {InMetres(settings.BedDrop)}.", EditorStyles.wordWrappedMiniLabel);
         }
 
         void DrawMapping()
@@ -469,7 +442,7 @@ namespace Dystopographika
             {
                 using (new EditorGUI.DisabledScope(!settings.waterPlane))
                     CursorSlider(LandscapeSettings.Water, settings.water, "Water level", "Where the shoreline is: everything lower than this is under water. Put it right under plane start for a quay, lower for a sloping shore.");
-                using (new EditorGUI.DisabledScope(!shown.waterPlane))
+                using (new EditorGUI.DisabledScope(!settings.waterPlane))
                     settings.smoothShore = EditorGUILayout.Toggle(new GUIContent("Smooth shores", "On, the land comes down to the water in a short slope and the coast is a smooth line. It rounds corners and loses water or land a single heightmap pixel wide. Off, the shore is a cliff and the coast follows the heightmap's pixels in steps."), settings.smoothShore);
             }
         }
@@ -564,7 +537,7 @@ namespace Dystopographika
                 if (GUILayout.Button("Clear", GUILayout.Width(50f))) settings.thumbnailPath = "";
             }
 
-            using (new EditorGUI.DisabledScope(!shown.waterPlane))
+            using (new EditorGUI.DisabledScope(!settings.waterPlane))
                 settings.normalWater = EditorGUILayout.ToggleLeft(
                     new GUIContent("Also make a version with normal water", $"The map's water ripples and mirrors what stands around it. Tick this and the mod holds the same map a second time, with flat, still water like the game's example landscape. The game lists it as \"{settings.DisplayName} (normal water)\", and the player picks."),
                     settings.normalWater);

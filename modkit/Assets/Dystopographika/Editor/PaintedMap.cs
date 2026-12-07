@@ -70,7 +70,7 @@ namespace Dystopographika
         {
             var marks = new Mark[red.Length];
             var values = new float[red.Length];
-            int marked = 0, asBefore = 0;
+            int marked = 0;
             for (int i = 0; i < values.Length; i++)
             {
                 marks[i] = IsWater(red[i], green[i], blue[i]) ? Mark.Water : IsPlane(red[i], green[i], blue[i]) ? Mark.Plane : Mark.None;
@@ -83,17 +83,13 @@ namespace Dystopographika
                 // Both colours have the least of their red, so red says most about the grey.
                 values[i] = Mathf.Clamp01((red[i] - Mix * mark.r) / (1f - Mix));
                 marked++;
-                if (Near(red[i], mark.r) && Near(green[i], mark.g) && Near(blue[i], mark.b)) asBefore++;
             }
-            if (marked == 0) return null;
-            return new Heightmap(width, height, values, marks, looksLegacy: asBefore * 2 >= marked);
+            return marked == 0 ? null : new Heightmap(width, height, values, marks);
         }
 
         static bool IsWater(float red, float green, float blue) => blue - Mathf.Max(red, green) > Tint;
 
         static bool IsPlane(float red, float green, float blue) => green - Mathf.Max(red, blue) > Tint;
-
-        static bool Near(float a, float b) => Mathf.Abs(a - b) < 0.005f;
 
         /// <summary>
         /// A painted map as a plain map of values, for the cursors given: every pixel
@@ -113,49 +109,6 @@ namespace Dystopographika
                 else if (map.Marks[i] == Mark.Water && water > 0f) values[i] = 0f;
             }
             return new Heightmap(map.Width, map.Height, values);
-        }
-
-        // ---- Painted maps as they were before grey meant height everywhere ----
-        //
-        // Blue and green were flat colours, and grey ran from black at the waterline
-        // through mid-grey at the city plane to white at the peak. Such a picture was
-        // read as a map with water, plane and heights at the fixed levels below, with
-        // the cursors set to match. This is only here to bring those pictures over
-        // (LandscapeBuilder.ImportLegacyPaintedMap), and can go when none are left.
-
-        /// <summary>Where the cursors stand for a map read from a picture of the old kind.</summary>
-        public const float LegacyWater = 0.2f, LegacyPlaneStart = 0.4f, LegacyPlaneEnd = 0.6f;
-
-        /// <summary>
-        /// Reads a painted map of the old kind as a plain map of values at the fixed
-        /// levels, and says whether anything in it is water. Null when nothing in the
-        /// picture is blue or green.
-        /// </summary>
-        public static Heightmap ReadLegacy(int width, int height, float[] red, float[] green, float[] blue, out bool anyWater)
-        {
-            const float midGrey = 0.5f;
-            anyWater = false;
-            bool anyPlane = false;
-            for (int i = 0; i < red.Length && !(anyWater && anyPlane); i++)
-            {
-                if (IsWater(red[i], green[i], blue[i])) anyWater = true;
-                else if (IsPlane(red[i], green[i], blue[i])) anyPlane = true;
-            }
-            if (!anyWater && !anyPlane) return null;
-
-            // Black was the waterline, read a thousandth above it so that smoothing could not tip it under.
-            float lowest = anyWater ? LegacyWater + 0.001f : 0f;
-            var values = new float[red.Length];
-            for (int i = 0; i < values.Length; i++)
-            {
-                float grey = (red[i] + green[i] + blue[i]) / 3;
-                values[i] =
-                    IsWater(red[i], green[i], blue[i]) ? 0f :
-                    IsPlane(red[i], green[i], blue[i]) ? (LegacyPlaneStart + LegacyPlaneEnd) / 2 :
-                    grey >= midGrey ? Mathf.Lerp(LegacyPlaneEnd, 1f, Mathf.InverseLerp(midGrey, 1f, grey)) :
-                    Mathf.Lerp(lowest, LegacyPlaneStart, Mathf.InverseLerp(0f, midGrey, grey));
-            }
-            return new Heightmap(width, height, values);
         }
     }
 }
