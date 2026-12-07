@@ -284,6 +284,19 @@ namespace Dystopographika
             return true;
         }
 
+        /// <summary>
+        /// A painted map was smoothed when it was exported. Smoothed again as it is made,
+        /// it would come out more blurred than the heightmap it came from, and more so
+        /// with every export. So when a painted map is chosen as the heightmap, this
+        /// switches smoothing off. It says whether it did.
+        /// </summary>
+        public bool SmoothingOffForPaintedMap(Heightmap chosen)
+        {
+            if (chosen == null || !chosen.IsPainted || smoothing == 0f) return false;
+            smoothing = 0f;
+            return true;
+        }
+
         /// <summary>The cursor a click at `value` should pick up.</summary>
         public int NearestCursor(float value)
         {

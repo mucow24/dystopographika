@@ -38,6 +38,8 @@ namespace Dystopographika
         [NonSerialized] LandscapeSettings shown;
         [NonSerialized] string heightmapNote = "";
         [NonSerialized] bool heightmapFailed;
+        // The file just picked with Browse, until it has been read.
+        [NonSerialized] string justChosen;
         [NonSerialized] int[] histogram;
         [NonSerialized] Heightmap previewMap;
         [NonSerialized] float previewSmoothing;
@@ -140,7 +142,11 @@ namespace Dystopographika
                 if (GUILayout.Button("Browse", GUILayout.Width(70f)))
                 {
                     string chosen = EditorUtility.OpenFilePanel("Choose a greyscale PNG heightmap, or a painted map",FolderOf(settings.heightmapPath), "png");
-                    if (chosen != "") settings.heightmapPath = chosen;
+                    if (chosen != "" && chosen != settings.heightmapPath)
+                    {
+                        settings.heightmapPath = chosen;
+                        justChosen = chosen;
+                    }
                     GUIUtility.ExitGUI();
                 }
             }
@@ -156,6 +162,8 @@ namespace Dystopographika
 
             loadedPath = settings.heightmapPath;
             loadedTime = time;
+            bool chosenNow = loadedPath == justChosen;
+            justChosen = null;
             source = null;
             previewMap = null;
             // What was last painted, and counted as under water, is another map's.
@@ -178,6 +186,9 @@ namespace Dystopographika
                     heightmapNote += " A painted map: how light a pixel is gives its height, as on any heightmap. "
                         + "What is tinted green is city plane and what is tinted blue is under water, whatever its height. "
                         + "The cursors divide the rest.";
+                // Only on choosing: afterwards the slider is the user's to turn up again.
+                if (chosenNow && settings.SmoothingOffForPaintedMap(raw))
+                    heightmapNote += " Smoothing has been set to 0: a painted map was smoothed when it was exported.";
                 if (raw.LooksLegacy)
                     heightmapNote += " This looks like a painted map from an earlier version, in which grey was measured from the city plane. "
                         + "Press \"Convert an old painted map\" below, or it will come out wrong.";

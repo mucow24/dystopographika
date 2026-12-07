@@ -107,6 +107,38 @@ namespace Dystopographika.Tests
             Assert.IsFalse(alreadyThere.RaiseWaterOutOfTheDry(waterFraction: 0f), "nothing is lower than the city, so there is nowhere better to put it");
         }
 
+        // A painted map was smoothed when it was exported, so choosing one switches
+        // smoothing off. The window calls this when a file is chosen with Browse.
+        [Test]
+        public void SmoothingOffForPaintedMap_WhenAPaintedMapIsChosen_SwitchesSmoothingOff()
+        {
+            LandscapeSettings settings = Settings();
+            settings.smoothing = 1f;
+            var painted = new Heightmap(2, 2, new float[4], new Mark[4]);
+
+            Assert.IsTrue(settings.SmoothingOffForPaintedMap(painted));
+
+            Assert.AreEqual(0f, settings.smoothing);
+        }
+
+        [Test]
+        public void SmoothingOffForPaintedMap_LeavesAloneWhatIsFine()
+        {
+            LandscapeSettings plain = Settings();
+            plain.smoothing = 1f;
+            Assert.IsFalse(plain.SmoothingOffForPaintedMap(Square), "a heightmap has not been smoothed yet");
+            Assert.AreEqual(1f, plain.smoothing);
+
+            LandscapeSettings unread = Settings();
+            unread.smoothing = 1f;
+            Assert.IsFalse(unread.SmoothingOffForPaintedMap(null), "a file that could not be read");
+            Assert.AreEqual(1f, unread.smoothing);
+
+            LandscapeSettings off = Settings();
+            off.smoothing = 0f;
+            Assert.IsFalse(off.SmoothingOffForPaintedMap(new Heightmap(2, 2, new float[4], new Mark[4])), "smoothing was off already");
+        }
+
         [Test]
         public void Defaults_PutTheWaterCursorAtThePlaneStart()
         {
