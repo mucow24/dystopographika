@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -22,6 +23,15 @@ namespace Dystopographika
             "Landscape 200.prefab", "Landscape 400.prefab", "Terrain Data 200.asset", "Terrain Data 400.asset",
             "Landscape Definition 200.asset", "Landscape Definition 400.asset",
         };
+
+        /// <summary>
+        /// The map with a painted map's marks laid over it: what is marked as plane in
+        /// the band, and what is marked as water under it. This comes before smoothing,
+        /// so that the grey under a mark, which may be anything, is not blurred into the
+        /// land beside it. A plain heightmap is returned as it is.
+        /// </summary>
+        public static Heightmap Marked(Heightmap normalized, LandscapeSettings settings) =>
+            PaintedMap.Apply(normalized, settings.Waterline, settings.planeStart, settings.planeEnd);
 
         /// <summary>
         /// A smoothed copy of the heightmap, small enough to repaint while a cursor is
@@ -49,7 +59,7 @@ namespace Dystopographika
         public static Heightmap TerrainMap(Heightmap normalized, float smoothing)
         {
             int resolution = Resample.TerrainResolution(normalized.Width);
-            return Smoothing.Gaussian(Resample.Bilinear(normalized, resolution), smoothing * resolution / normalized.Width);
+            return Smoothing.Gaussian(Resample.ToSize(normalized, resolution), smoothing * resolution / normalized.Width);
         }
 
         /// <summary>
@@ -65,64 +75,72 @@ namespace Dystopographika
             Directory.CreateDirectory(asEntered.PresetFolder);
             AssetDatabase.Refresh();
 
-            // A painted map brings its own cursors and its own answer to "is there water".
-            LandscapeSettings settings = asEntered.For(source);
+            LandscapeSettings settings = asEntered;
 
             string folder = settings.Folder;
-            Heightmap normalized = source.Normalized();
+            Heightmap normalized = Marked(source.Normalized(), settings);
             Heightmap terrainMap = WithoutSpecks(TerrainMap(normalized, settings.smoothing), normalized.Width, settings);
-            TerrainShape shape = TerrainHeights.Build(terrainMap, settings.Curve(), settings.PeakRise, settings.BedDrop, settings.smoothShore);
+            TerrainShape shape = TerrainHeights.Build(terrainMap, settings.Curve(), settings.smoothShore);
             TerrainData terrainData = WriteTerrainData(folder + "/Terrain Data.asset", shape, settings.WorldSize, FindOrCreateTerrainLayer(folder));
             Material terrainMaterial = WriteTerrainMaterial(folder + "/Terrain.mat");
 
-            // Where buildings may stand, when that is not the whole map. Otherwise the
-            // file goes: everything in the folder is bundled.
+            // Where buildings may stand, when that is not the whole map.
             string buildablePath = folder + "/Buildable Ground.asset";
             float buildableFrom = settings.BuildableFrom;
             TerrainData buildable = buildableFrom > 0f
                 ? WriteBuildableGround(buildablePath, BuildableGround.Cells(terrainMap, buildableFrom), settings.WorldSize)
                 : null;
-            if (buildable == null && File.Exists(buildablePath)) AssetDatabase.DeleteAsset(buildablePath);
+            if (buildable == null) AssetFiles.Delete(buildablePath);
 
             // One terrain, and a landscape for each kind of water asked for on it.
             var prefabs = new Dictionary<WaterKind, GameObject>();
-            foreach (WaterKind kind in new[] { WaterKind.Normal, WaterKind.Custom })
+            foreach (WaterKind kind in LandscapeSettings.WaterKinds)
             {
-                string path = $"{folder}/Landscape{LandscapeSettings.FileSuffix(kind)}.prefab";
                 if (!settings.Landscapes().Contains(kind))
                 {
-                    // Left over from a run that asked for it. Everything in the folder is bundled.
-                    if (File.Exists(path)) AssetDatabase.DeleteAsset(path);
+                    AssetFiles.Delete(settings.PrefabPath(kind));
                     continue;
                 }
 
                 Material water = !settings.waterPlane ? null
                     : kind == WaterKind.Custom ? WriteCustomWater(folder)
                     : FindOrCreateMaterial(folder + "/Water.mat", WaterColour, 0.07f);
-                prefabs[kind] = WritePrefab(path, settings, shape, terrainData, terrainMaterial, water, buildable);
+                prefabs[kind] = WritePrefab(settings.PrefabPath(kind), settings, shape, terrainData, terrainMaterial, water, buildable);
             }
-            foreach (string leftover in FilesOfTheOldScheme)
-                if (File.Exists(folder + "/" + leftover)) AssetDatabase.DeleteAsset(folder + "/" + leftover);
+
+            // The custom water's files are the tool's own, and go when the map no longer
+            // has that water: its material alone would put the water shader in the mod.
+            // The normal water's material may hold the user's edits, and stays.
+            if (!prefabs.ContainsKey(WaterKind.Custom))
+            {
+                AssetFiles.Delete(folder + "/Custom Water.mat");
+                AssetFiles.Delete(folder + "/Ripples.png");
+            }
+            foreach (string leftover in FilesOfTheOldScheme) AssetFiles.Delete(folder + "/" + leftover);
 
             Texture2D thumbnail = WriteThumbnail(folder + "/Thumbnail.png", settings, normalized);
-            ModKitBridge.WriteMod(folder, settings, prefabs, thumbnail);
+            ModKitBridge.WriteMod(settings, prefabs, thumbnail);
 
             AssetDatabase.SaveAssets();
             asEntered.Save();
         }
 
         /// <summary>
-        /// Writes the map as a picture to paint on: blue under water, green on the city
-        /// plane, grey elsewhere (see PaintedMap). It is the map the preview shows,
-        /// smoothed and with its specks filled, at the heightmap's full size. Chosen as
-        /// the heightmap, the picture is made into a landscape as it is painted.
+        /// Writes the map as a picture to paint on: the heightmap in grey, tinted blue
+        /// where it is under water and green on the city plane (see PaintedMap). It is
+        /// the map the preview shows, smoothed and with its specks filled, at the
+        /// heightmap's full size. Chosen as the heightmap, the picture is made into a
+        /// landscape as it is painted.
         /// </summary>
-        public static void ExportPaintedMap(LandscapeSettings asEntered, Heightmap source, string path)
+        public static void ExportPaintedMap(LandscapeSettings settings, Heightmap source, string path)
         {
-            LandscapeSettings settings = asEntered.For(source);
             Heightmap normalized = source.Normalized();
-            Heightmap map = WithoutSpecks(Smoothing.Gaussian(normalized, settings.smoothing), normalized.Width, settings);
-            File.WriteAllBytes(path, HeightmapFile.EncodeRgb16(map.Width, map.Height, PaintedMap.Paint(map, settings)));
+            // Under the marks, the heights from before a mark or the speck filter moved them.
+            Heightmap heights = Smoothing.Gaussian(normalized, settings.smoothing);
+            Heightmap smoothed = normalized.IsPainted ? Smoothing.Gaussian(Marked(normalized, settings), settings.smoothing) : heights;
+            Heightmap divided = WithoutSpecks(smoothed, normalized.Width, settings);
+            ushort[] picture = PaintedMap.Paint(heights, divided, settings.Waterline, settings.planeStart, settings.planeEnd);
+            File.WriteAllBytes(path, HeightmapFile.EncodeRgb16(divided.Width, divided.Height, picture));
         }
 
         /// <summary>
@@ -139,8 +157,7 @@ namespace Dystopographika
         static TerrainData WriteTerrainData(string path, TerrainShape shape, float worldSize, TerrainLayer layer)
         {
             var data = AssetDatabase.LoadAssetAtPath<TerrainData>(path);
-            bool isNew = data == null;
-            if (isNew) data = new TerrainData();
+            if (data == null) data = new TerrainData();
 
             // Resolution goes first: setting it resets the size.
             data.heightmapResolution = shape.Heights.GetLength(0);
@@ -158,16 +175,7 @@ namespace Dystopographika
                     everywhere[y, x, 0] = 1f;
             data.SetAlphamaps(0, 0, everywhere);
 
-            // Saved at once. A change that waits in memory can be lost if Unity reloads the file first.
-            if (isNew)
-            {
-                AssetDatabase.CreateAsset(data, path);
-            }
-            else
-            {
-                EditorUtility.SetDirty(data);
-                AssetDatabase.SaveAssetIfDirty(data);
-            }
+            AssetFiles.Store(data, path);
             return data;
         }
 
@@ -181,8 +189,7 @@ namespace Dystopographika
         static TerrainData WriteBuildableGround(string path, bool[,] cells, float worldSize)
         {
             var data = AssetDatabase.LoadAssetAtPath<TerrainData>(path);
-            bool isNew = data == null;
-            if (isNew) data = new TerrainData();
+            if (data == null) data = new TerrainData();
 
             // Resolution goes first: setting it resets the size. Every height stays at
             // zero, which the collider's place in the prefab puts at y = 0.
@@ -190,15 +197,7 @@ namespace Dystopographika
             data.size = new Vector3(worldSize, 1f, worldSize);
             data.SetHoles(0, 0, cells);
 
-            if (isNew)
-            {
-                AssetDatabase.CreateAsset(data, path);
-            }
-            else
-            {
-                EditorUtility.SetDirty(data);
-                AssetDatabase.SaveAssetIfDirty(data);
-            }
+            AssetFiles.Store(data, path);
             return data;
         }
 
@@ -244,17 +243,11 @@ namespace Dystopographika
             Shader shader = Shader.Find(TerrainShader);
             if (shader == null) throw new InvalidOperationException($"The shader \"{TerrainShader}\" is missing. It is part of Unity's Universal Render Pipeline.");
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (material == null)
-            {
-                material = new Material(shader) { enableInstancing = true };
-                AssetDatabase.CreateAsset(material, path);
-                return material;
-            }
+            if (material == null) material = new Material(shader);
 
             material.shader = shader;
             material.enableInstancing = true;
-            EditorUtility.SetDirty(material);
-            AssetDatabase.SaveAssetIfDirty(material);
+            AssetFiles.Store(material, path);
             return material;
         }
 
@@ -273,50 +266,52 @@ namespace Dystopographika
 
         /// <summary>
         /// The custom water's material and its ripple texture. Unlike the other materials
-        /// this one is put back to the shader's own settings on every run: the water's
-        /// look belongs to the tool, and a material keeps a copy of every setting, so one
-        /// left alone would keep the look of whichever version of the tool first made
-        /// it. The shader itself stays in the package; the compile pulls it into the mod
+        /// these are put back to the tool's own on every run: the water's look belongs
+        /// to the tool, and a material keeps a copy of every setting, so one left alone
+        /// would keep the look of whichever version of the tool first made it. The
+        /// shader itself stays in the package; the compile pulls it into the mod
         /// because the material uses it.
         /// </summary>
         static Material WriteCustomWater(string folder)
         {
             Shader shader = Shader.Find(WaterShader);
             if (shader == null) throw new InvalidOperationException($"The shader \"{WaterShader}\" is missing. It is part of the Dystopographika package.");
-            var ripples = AssetDatabase.LoadAssetAtPath<Texture2D>(folder + "/Ripples.png");
-            if (ripples == null) ripples = WriteRipples(folder + "/Ripples.png");
 
             string path = folder + "/Custom Water.mat";
             var asShipped = new Material(shader);
-            asShipped.SetTexture("_Ripples", ripples);
+            asShipped.SetTexture("_Ripples", WriteRipples(folder + "/Ripples.png"));
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (material == null)
             {
-                AssetDatabase.CreateAsset(asShipped, path);
+                AssetFiles.Store(asShipped, path);
                 return asShipped;
             }
 
             material.shader = shader;
             material.CopyPropertiesFromMaterial(asShipped);
             UnityEngine.Object.DestroyImmediate(asShipped);
-            EditorUtility.SetDirty(material);
-            AssetDatabase.SaveAssetIfDirty(material);
+            AssetFiles.Store(material, path);
             return material;
         }
 
+        /// <summary>The ripple texture. Written only when the file is not already today's, because importing it takes a moment.</summary>
         static Texture2D WriteRipples(string path)
         {
             var picture = new Texture2D(RippleTextureSize, RippleTextureSize, TextureFormat.RGBA32, false);
             picture.SetPixels32(Ripples.NormalMap(RippleTextureSize));
-            File.WriteAllBytes(path, picture.EncodeToPNG());
+            byte[] file = picture.EncodeToPNG();
             UnityEngine.Object.DestroyImmediate(picture);
 
-            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
-            importer.textureType = TextureImporterType.NormalMap;
-            importer.wrapMode = TextureWrapMode.Repeat;
-            importer.mipmapEnabled = true;
-            importer.SaveAndReimport();
+            if (!File.Exists(path) || !File.ReadAllBytes(path).SequenceEqual(file))
+            {
+                File.WriteAllBytes(path, file);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+                importer.textureType = TextureImporterType.NormalMap;
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.mipmapEnabled = true;
+                importer.SaveAndReimport();
+            }
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
@@ -351,7 +346,7 @@ namespace Dystopographika
                 // the shore is a step of a quarter of a unit, which is under Unity's usual
                 // five pixels from quite near, and blurring the step moves the waterline a
                 // long way sideways. So there the terrain gets the finest setting.
-                if (settings.GroundLift > 0f) terrain.heightmapPixelError = 1f;
+                if (settings.waterPlane) terrain.heightmapPixelError = 1f;
 
                 if (waterMaterial != null)
                 {
@@ -405,14 +400,16 @@ namespace Dystopographika
         /// </summary>
         static Texture2D WriteThumbnail(string path, LandscapeSettings settings, Heightmap normalized)
         {
-            if (File.Exists(settings.thumbnailPath))
+            if (!string.IsNullOrEmpty(settings.thumbnailPath))
             {
-                File.Copy(settings.thumbnailPath, path, true);
+                // The file chosen may be the mod's own thumbnail, which is then already in place.
+                bool inPlace = string.Equals(Path.GetFullPath(settings.thumbnailPath), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
+                if (!inPlace) File.Copy(settings.thumbnailPath, path, true);
             }
             else
             {
                 Heightmap map = WithoutSpecks(PreviewMap(normalized, settings.smoothing, ThumbnailWidth), normalized.Width, settings);
-                Color32[] painted = Preview.Paint(map, settings.PaintedWater, settings.planeStart, settings.planeEnd);
+                Color32[] painted = Preview.Paint(map, settings.Waterline, settings.planeStart, settings.planeEnd);
                 var picture = new Texture2D(ThumbnailWidth, ThumbnailHeight, TextureFormat.RGBA32, false);
                 picture.SetPixels32(Preview.Crop(painted, map.Width, map.Height, ThumbnailWidth, ThumbnailHeight));
                 File.WriteAllBytes(path, picture.EncodeToPNG());

@@ -425,13 +425,13 @@ namespace Dystopographika.Tests
         }
 
         [Test]
-        public void PaintedWater_IsNothingOnADryMap()
+        public void Waterline_IsNowhereOnADryMap()
         {
             LandscapeSettings settings = Settings();
-            Assert.AreEqual(0.2f, settings.PaintedWater);
+            Assert.AreEqual(0.2f, settings.Waterline);
 
             settings.waterPlane = false;
-            Assert.AreEqual(0f, settings.PaintedWater);
+            Assert.AreEqual(0f, settings.Waterline);
         }
 
         // The water and the sea bed lie at fixed levels, so nothing entered can put the
@@ -470,6 +470,12 @@ namespace Dystopographika.Tests
         [TestCase("Up/Down")]
         [TestCase("What?")]
         [TestCase("Trailing dot.")]
+        [TestCase(" Leading space")]
+        // Unity leaves out folders that start with a dot or end in a tilde.
+        [TestCase(".hidden")]
+        [TestCase("Backup~")]
+        // Addressables reads square brackets as "this part of that asset" and cannot build a folder that has them.
+        [TestCase("Crater [moon]")]
         public void Problems_ModNameThatCannotBeAFolder(string name)
         {
             LandscapeSettings settings = Settings();
@@ -481,10 +487,50 @@ namespace Dystopographika.Tests
         [Test]
         public void Problems_FolderThatThisToolDidNotMake()
         {
+            // The package's own folder: always there, and never a mod of this tool's making.
             LandscapeSettings settings = Settings();
-            settings.modName = "ExampleMod";
+            settings.modName = "Dystopographika";
 
             StringAssert.Contains("already exists", string.Join(" ", settings.Problems(Square)));
+        }
+
+        [Test]
+        public void Problems_ThumbnailThatIsNotThere()
+        {
+            LandscapeSettings settings = Settings();
+            settings.thumbnailPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dystopographika-no-such-thumbnail.png");
+
+            StringAssert.Contains("thumbnail", string.Join(" ", settings.Problems(Square)));
+        }
+
+        // The window keeps the cursors in order and on the scale. A preset written by
+        // hand, or by another program, need not be.
+        [TestCase(0.2f, 0.7f, 0.6f, TestName = "Problems_PlaneStartAboveThePlaneEnd")]
+        [TestCase(0.2f, -0.1f, 0.6f, TestName = "Problems_PlaneStartBelowTheScale")]
+        [TestCase(0.2f, 0.4f, 1.2f, TestName = "Problems_PlaneEndAboveTheScale")]
+        [TestCase(float.NaN, 0.4f, 0.6f, TestName = "Problems_WaterThatIsNotANumber")]
+        public void Problems_LevelsOutOfOrder(float water, float planeStart, float planeEnd)
+        {
+            LandscapeSettings settings = Settings();
+            settings.water = water;
+            settings.planeStart = planeStart;
+            settings.planeEnd = planeEnd;
+
+            StringAssert.Contains("between 0 and 1", string.Join(" ", settings.Problems(Square)));
+        }
+
+        [TestCase(-1f, 400f, 40f, TestName = "Problems_NegativePeakHeight")]
+        [TestCase(4000f, -1f, 40f, TestName = "Problems_NegativeLowestDepth")]
+        [TestCase(4000f, 400f, -1f, TestName = "Problems_NegativeBuildableDepth")]
+        [TestCase(float.NaN, 400f, 40f, TestName = "Problems_PeakHeightThatIsNotANumber")]
+        public void Problems_HeightsBelowZero(float peak, float lowest, float buildable)
+        {
+            LandscapeSettings settings = Settings();
+            settings.peakHeightMetres = peak;
+            settings.lowestDepthMetres = lowest;
+            settings.buildableDepthMetres = buildable;
+
+            StringAssert.Contains("negative", string.Join(" ", settings.Problems(Square)));
         }
 
         [Test]
@@ -499,54 +545,6 @@ namespace Dystopographika.Tests
             Assert.AreEqual(3300f, copy.peakHeightMetres);
             Assert.AreEqual("C:/maps/miami.png", copy.heightmapPath);
             Assert.AreEqual(settings.ToJson(), copy.ToJson());
-        }
-
-        [TestCase("Miami Beach", "miami-beach")]
-        [TestCase("  --Old__Town 2  ", "old-town-2")]
-        [TestCase("!!!", "landscape")]
-        public void Slug_IsSafeToUseAsAnIdAndAFileName(string name, string expected)
-        {
-            Assert.AreEqual(expected, LandscapeSettings.Slug(name));
-        }
-
-        [Test]
-        public void For_AHeightmap_IsTheSettingsThemselves()
-        {
-            LandscapeSettings settings = Settings();
-
-            Assert.AreSame(settings, settings.For(Square));
-            Assert.AreSame(settings, settings.For(null));
-        }
-
-        // A painted map says for itself what is water and what is plane.
-        [Test]
-        public void For_APaintedMap_PutsTheCursorsAtThePaintedLevels()
-        {
-            LandscapeSettings settings = Settings();
-            settings.water = 0.05f;
-            settings.planeStart = 0.1f;
-            settings.planeEnd = 0.9f;
-            settings.peakHeightMetres = 3300f;
-            var painted = new Heightmap(1, 1, new[] { 0.5f }, painted: true, paintedWater: true);
-
-            LandscapeSettings used = settings.For(painted);
-
-            Assert.AreEqual(PaintedMap.Water, used.water);
-            Assert.AreEqual(PaintedMap.PlaneStart, used.planeStart);
-            Assert.AreEqual(PaintedMap.PlaneEnd, used.planeEnd);
-            Assert.AreEqual(3300f, used.peakHeightMetres, "everything else is kept");
-            Assert.AreEqual(0.1f, settings.planeStart, "and the settings themselves are untouched, for the next heightmap");
-        }
-
-        [TestCase(true, false)]
-        [TestCase(false, true)]
-        public void For_APaintedMap_HasWaterWhenSomethingIsPaintedBlue(bool paintedWater, bool waterSwitch)
-        {
-            LandscapeSettings settings = Settings();
-            settings.waterPlane = waterSwitch;
-            var painted = new Heightmap(1, 1, new[] { 0.5f }, painted: true, paintedWater: paintedWater);
-
-            Assert.AreEqual(paintedWater, settings.For(painted).waterPlane);
         }
 
         [Test]
@@ -610,15 +608,6 @@ namespace Dystopographika.Tests
 
             settings.buildableDepthMetres = 60f;
             Assert.AreEqual(0f, settings.BuildableFrom, "deeper than the sea bed: the whole map");
-        }
-
-        [Test]
-        public void BuildableFrom_OnAPaintedMap_GoesByThePaintedLevels()
-        {
-            var settings = new LandscapeSettings { water = 0.05f, planeStart = 0.1f, planeEnd = 0.9f, limitBuilding = true };
-            var painted = new Heightmap(1, 1, new[] { 0.5f }, painted: true, paintedWater: true);
-
-            Assert.AreEqual(PaintedMap.Water, settings.For(painted).BuildableFrom);
         }
 
         [Test]

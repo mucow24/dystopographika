@@ -117,6 +117,22 @@ namespace Dystopographika.Tests
             Assert.AreEqual(H, result[11], "the block of four stays");
         }
 
+        // The same with the large one met first: its size must not count towards the next.
+        [Test]
+        public void EachSpeckIsJudgedOnItsOwn_WhicheverComesFirst()
+        {
+            Heightmap map = Map(7,
+                P, P, P, P, P, P, P,
+                P, H, H, P, P, W, P,
+                P, H, H, P, P, P, P,
+                P, P, P, P, P, P, P);
+
+            float[] result = Filled(map, 3);
+
+            Assert.AreEqual(H, result[8], "the block of four stays");
+            Assert.AreEqual(0.4f, result[12], "the single pixel goes");
+        }
+
         [Test]
         public void PlaneInsideOtherGround_IsLeftAlone()
         {

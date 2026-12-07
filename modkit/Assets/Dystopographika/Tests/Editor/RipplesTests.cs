@@ -38,15 +38,28 @@ namespace Dystopographika.Tests
             Assert.AreEqual(0f, directions.Average(d => d.y), 0.01f);
         }
 
-        // The texture is laid edge to edge across the water, so it has to repeat without a seam.
-        [TestCase(0.1f, 0.2f)]
-        [TestCase(0.77f, 0.31f)]
-        [TestCase(0f, 0.999f)]
-        public void Height_RepeatsFromOneTileToTheNext(float u, float v)
+        // The texture is laid edge to edge across the water, so it has to repeat without a
+        // seam: from its last column round to its first, and from its last row to its
+        // first, the surface turns no more than it does between neighbours inside.
+        [Test]
+        public void NormalMap_RepeatsFromOneTileToTheNext()
         {
-            Assert.AreEqual(Ripples.Height(u, v), Ripples.Height(u + 1f, v), 1e-4f);
-            Assert.AreEqual(Ripples.Height(u, v), Ripples.Height(u, v + 1f), 1e-4f);
-            Assert.AreNotEqual(Ripples.Height(u, v), Ripples.Height(u + 0.37f, v + 0.21f));
+            const int size = 64;
+            Vector3[] directions = Ripples.NormalMap(size).Select(Direction).ToArray();
+            float inside = 0f, acrossTheSeam = 0f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    Vector3 here = directions[y * size + x];
+                    float right = (directions[y * size + (x + 1) % size] - here).magnitude;
+                    float down = (directions[(y + 1) % size * size + x] - here).magnitude;
+                    if (x == size - 1) acrossTheSeam = Mathf.Max(acrossTheSeam, right); else inside = Mathf.Max(inside, right);
+                    if (y == size - 1) acrossTheSeam = Mathf.Max(acrossTheSeam, down); else inside = Mathf.Max(inside, down);
+                }
+            }
+
+            Assert.LessOrEqual(acrossTheSeam, inside * 1.05f);
         }
 
         [Test]

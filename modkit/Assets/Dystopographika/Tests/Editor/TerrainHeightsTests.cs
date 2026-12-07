@@ -15,7 +15,7 @@ namespace Dystopographika.Tests
             0.5f, 0.5f, 0.5f, 0.5f,
         });
 
-        static TerrainShape Build() => TerrainHeights.Build(Map, new HeightCurve(0.4f, 0.6f, Peak, Depth, 0f), Peak, Depth);
+        static TerrainShape Build() => TerrainHeights.Build(Map, new HeightCurve(0.4f, 0.6f, Peak, Depth, 0f));
 
         static float WorldY(TerrainShape shape, int z, int x) => shape.BaseY + shape.Heights[z, x] * shape.SizeY;
 
@@ -69,7 +69,7 @@ namespace Dystopographika.Tests
             var values = new float[16 * 16];
             for (int i = 0; i < values.Length; i++) values[i] = i % 16 >= 8 ? 0.5f : 0f;
             var curve = new HeightCurve(0.4f, 0.6f, Peak, BedDepth, 0f, 0.4f, WaterDepth);
-            return TerrainHeights.Build(new Heightmap(16, 16, values), curve, Peak, BedDepth, smoothShore);
+            return TerrainHeights.Build(new Heightmap(16, 16, values), curve, smoothShore);
         }
 
         [Test]
@@ -118,7 +118,7 @@ namespace Dystopographika.Tests
         [Test]
         public void FlatTerrain_StillHasAUsableHeightRange()
         {
-            TerrainShape shape = TerrainHeights.Build(Map, new HeightCurve(0f, 1f, 0f, 0f, 0f), 0f, 0f);
+            TerrainShape shape = TerrainHeights.Build(Map, new HeightCurve(0f, 1f, 0f, 0f, 0f));
 
             Assert.Greater(shape.SizeY, 0f);
             Assert.AreEqual(0f, WorldY(shape, 0, 0), 1e-5f);

@@ -29,12 +29,15 @@ function Get-UnityPath {
     if (-not (Test-Path $versionFile)) {
         throw "No Unity project at $project. Unzip the ModKit template there first (see CLAUDE.md)."
     }
+    if ($env:UNITY_EDITOR) {
+        if (-not (Test-Path $env:UNITY_EDITOR)) { throw "UNITY_EDITOR is set to $env:UNITY_EDITOR, and there is no such file." }
+        return $env:UNITY_EDITOR
+    }
     $version = (Select-String -Path $versionFile -Pattern "^m_EditorVersion: (.+)$").Matches[0].Groups[1].Value.Trim()
     $candidates = @(
-        $env:UNITY_EDITOR,
         "C:\Program Files\Unity $version\Editor\Unity.exe",
         "C:\Program Files\Unity\Hub\Editor\$version\Editor\Unity.exe"
-    ) | Where-Object { $_ -and (Test-Path $_) }
+    ) | Where-Object { Test-Path $_ }
     if (-not $candidates) { throw "Unity $version not found. Install it, or set UNITY_EDITOR to its Unity.exe." }
     return @($candidates)[0]
 }
@@ -54,14 +57,17 @@ function Invoke-Unity([string]$Name, [string[]]$Arguments) {
     return $process.ExitCode
 }
 
-# Prints the lines of the Unity log that matter: compiler errors, our own output, and known blockers.
-function Show-LogHighlights {
+# Prints the lines of the Unity log that matter: compiler errors, our own output, and known
+# blockers. After a failed run, also the exceptions Unity logged, which say why it failed.
+function Show-LogHighlights([switch]$Failed) {
     if (-not (Test-Path $script:log)) { Write-Host "No Unity log was written."; return }
     $text = Get-Content $script:log
     if ($text -match "Multiple Unity instances cannot open the same project|another Unity instance is running") {
         Write-Host "The Unity editor has this project open. Close it and run again." -ForegroundColor Yellow
     }
-    $text | Where-Object { $_ -match "error CS\d+|\[Dystopographika\]" } | Select-Object -Unique | ForEach-Object { Write-Host $_ }
+    $wanted = "error CS\d+|\[Dystopographika\]"
+    if ($Failed) { $wanted += "|^[\w.]*Exception: " }
+    $text | Where-Object { $_ -match $wanted } | Select-Object -Unique | ForEach-Object { Write-Host $_ }
 }
 
 switch ($Command) {
@@ -70,7 +76,7 @@ switch ($Command) {
         Remove-Item $results -ErrorAction SilentlyContinue
         # Only our assembly: the ModKit project also carries a sample test from Addressables.
         $code = Invoke-Unity "test" @("-runTests", "-testPlatform", "EditMode", "-assemblyNames", "Dystopographika.Editor.Tests", "-testResults", $results)
-        Show-LogHighlights
+        Show-LogHighlights -Failed:(-not (Test-Path $results))
         if (-not (Test-Path $results)) {
             Write-Host "FAILED: Unity wrote no test results (exit code $code). See $script:log" -ForegroundColor Red
             exit 1
@@ -82,12 +88,14 @@ switch ($Command) {
         }
         $summary = "$($run.passed) passed, $($run.failed) failed, $($run.skipped) skipped, $($run.total) total"
         if ([int]$run.failed -gt 0 -or [int]$run.total -eq 0) { Write-Host "FAILED: $summary" -ForegroundColor Red; exit 1 }
+        # Every test passed, but Unity itself did not end well. Something is wrong that the tests do not see.
+        if ($code -ne 0) { Write-Host "FAILED: $summary, but Unity exited with code $code. See $script:log" -ForegroundColor Red; exit 1 }
         Write-Host "OK: $summary" -ForegroundColor Green
     }
     "run" {
         if (-not $Method) { throw "Usage: dev.ps1 run <Namespace.Class.Method> [unity args]" }
         $code = Invoke-Unity "run" (@("-quit", "-executeMethod", $Method) + $UnityArgs)
-        Show-LogHighlights
+        Show-LogHighlights -Failed:($code -ne 0)
         if ($code -ne 0) { Write-Host "FAILED: Unity exited with code $code. See $script:log" -ForegroundColor Red; exit 1 }
         Write-Host "OK" -ForegroundColor Green
     }

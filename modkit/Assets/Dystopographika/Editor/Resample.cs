@@ -39,6 +39,14 @@ namespace Dystopographika
         }
 
         /// <summary>
+        /// A map on a size x size grid, whatever its own size. Interpolating reads four
+        /// pixels for each new one, so on its own it would skip most of a map that is
+        /// several times too large. Such a map is first averaged down in whole blocks.
+        /// </summary>
+        public static Heightmap ToSize(Heightmap source, int size) =>
+            Bilinear(Shrink(source, source.Width / Math.Max(size - 1, 1)), size);
+
+        /// <summary>
         /// Averages factor x factor blocks into single pixels. Pixels left over at the
         /// right and bottom edges are dropped.
         /// </summary>

@@ -38,6 +38,14 @@ namespace Dystopographika.Tests
             StringAssert.EndsWith("/AppData/LocalLow/Voids Within/Dystopika/Mods", folder);
         }
 
+        [TestCase("Miami Beach", "miami-beach")]
+        [TestCase("  --Old__Town 2  ", "old-town-2")]
+        [TestCase("!!!", "landscape")]
+        public void Slug_IsSafeToUseAsAnIdAndAFileName(string name, string expected)
+        {
+            Assert.AreEqual(expected, ModKitBridge.Slug(name));
+        }
+
         [Test]
         public void Install_ReplacesWhatWasInstalledBefore()
         {

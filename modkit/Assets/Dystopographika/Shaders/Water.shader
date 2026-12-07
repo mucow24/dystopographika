@@ -61,7 +61,9 @@ Shader "Dystopographika/Water"
             #pragma fragment Fragment
 
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            // Lights other than the main one are drawn per pixel or not at all. The
+            // per-vertex kind is left out: the water's vertices are a tenth of the map apart.
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
@@ -305,12 +307,12 @@ Shader "Dystopographika/Water"
                 surface.normalTS = half3(0, 0, 1);
                 half4 colour = UniversalFragmentPBR(inputData, surface);
 
-                // Where there is an image it takes the place of most of that, as in a
+                // Where there is an image it takes the place of part of that, as in a
                 // mirror: adding it to the water's colour instead showed only the brightest
                 // things, since adding something dark changes nothing. A real water surface
                 // mirrors only a few percent except near the horizon, and in the game's fog
-                // that is lost, so this one mirrors over half from every angle and more
-                // towards the horizon. Mirroring nearly everything was too much.
+                // that is lost, so this one mirrors by _Mirror from every angle and by
+                // 1.4 times that towards the horizon. Mirroring nearly everything was too much.
                 half4 image = MirrorImage(input.positionWS, away);
                 colour.rgb = lerp(colour.rgb, image.rgb, image.a * saturate(_Mirror * lerp(1.0, 1.4, sheen)));
 

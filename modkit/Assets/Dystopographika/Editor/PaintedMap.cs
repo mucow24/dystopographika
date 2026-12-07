@@ -2,61 +2,53 @@ using UnityEngine;
 
 namespace Dystopographika
 {
+    /// <summary>What a pixel of a painted map is marked as.</summary>
+    public enum Mark : byte { None, Plane, Water }
+
     /// <summary>
-    /// A map as a picture to paint on, and such a picture read back as a map.
+    /// A heightmap as a picture to paint on, and such a picture read back.
     ///
-    /// - Blue is under water.
-    /// - Green is the city plane.
-    /// - Grey is everything else, and how light it is gives its height. Mid-grey is
-    ///   level with the city plane, white is the peak, and black is as low as land
-    ///   goes: the waterline, or on a map with no water the lowest point.
+    /// How light a pixel is gives its height, as in any heightmap: black is the lowest
+    /// point and white the highest. A green tint marks a pixel as city plane and a blue
+    /// tint marks it as under water, whatever its height. Pixels with no tint are
+    /// divided by the cursors, as on a heightmap.
     ///
-    /// The picture says what is water and what is plane, so the three cursors have no
-    /// part in it. Read back, it becomes a map whose values put water, plane and
-    /// heights at fixed levels of their own, which LandscapeSettings.For sets the
-    /// cursors to. From there on it is made like any heightmap.
+    /// A tint as this tool paints it is the mark's colour mixed half and half with the
+    /// grey under it, so the picture shows the shape of the land through the marks and
+    /// keeps the heights under them. Any blue or green counts as a mark when read.
     /// </summary>
     public static class PaintedMap
     {
-        /// <summary>
-        /// Where the cursors stand for a map read from a picture. Blue is 0, below the
-        /// water cursor; dark greys fill the shore between it and the plane start;
-        /// green is the middle of the band; light greys fill the rest, up to 1. On a
-        /// picture with nothing blue the dark greys run all the way down to 0.
-        /// </summary>
-        public const float Water = 0.2f, PlaneStart = 0.4f, PlaneEnd = 0.6f;
-
-        const float MidGrey = 0.5f;
-
         // How much stronger than the other two a pixel's blue or green has to be. Low
         // enough that the soft edge of a brush stroke still counts, high enough that
         // the faint cast of a scanned or compressed grey picture does not.
         const float Tint = 0.1f;
 
-        static readonly Color WaterColour = new Color(0.10f, 0.35f, 0.85f);
-        static readonly Color PlaneColour = new Color(0.15f, 0.75f, 0.25f);
+        /// <summary>The blue of water and the green of the city plane, here and in the window's preview.</summary>
+        public static readonly Color WaterColour = new Color(0.10f, 0.35f, 0.85f), PlaneColour = new Color(0.15f, 0.75f, 0.25f);
+
+        // How much of a tinted pixel is the mark's colour. The rest is the grey under it.
+        const float Mix = 0.5f;
 
         /// <summary>
-        /// Paints a normalized map as the settings' cursors divide it. The result holds
-        /// three numbers for each pixel, red, green and blue, row by row from the top.
+        /// Paints a normalized map as the cursors divide it: a blue tint below `water`
+        /// (nothing is, at 0) and a green tint from `planeStart` to `planeEnd`. `divided`
+        /// is the map that is divided, and gives the grey of every pixel with no tint.
+        /// `heights` gives the grey under the tints: it is the same map from before
+        /// anything was pulled into the plane or under the water, so those heights are
+        /// kept. The result holds three numbers for each pixel, red, green and blue, row
+        /// by row from the top.
         /// </summary>
-        public static ushort[] Paint(Heightmap normalized, LandscapeSettings settings)
+        public static ushort[] Paint(Heightmap heights, Heightmap divided, float water, float planeStart, float planeEnd)
         {
-            float lowest = settings.PaintedWater, planeStart = settings.planeStart, planeEnd = settings.planeEnd;
-            var picture = new ushort[normalized.Values.Length * 3];
-            for (int i = 0; i < normalized.Values.Length; i++)
+            var picture = new ushort[divided.Values.Length * 3];
+            for (int i = 0; i < divided.Values.Length; i++)
             {
-                float value = normalized.Values[i];
-                Color colour;
-                if (value < lowest) colour = WaterColour;
-                else if (value >= planeStart && value <= planeEnd) colour = PlaneColour;
-                else
-                {
-                    float grey = value > planeEnd
-                        ? Mathf.Lerp(MidGrey, 1f, Mathf.InverseLerp(planeEnd, 1f, value))
-                        : Mathf.Lerp(0f, MidGrey, Mathf.InverseLerp(lowest, planeStart, value));
-                    colour = new Color(grey, grey, grey);
-                }
+                float value = divided.Values[i], under = heights.Values[i];
+                Color colour =
+                    value < water ? Tinted(under, WaterColour) :
+                    value >= planeStart && value <= planeEnd ? Tinted(under, PlaneColour) :
+                    new Color(value, value, value);
                 picture[i * 3] = Sixteen(colour.r);
                 picture[i * 3 + 1] = Sixteen(colour.g);
                 picture[i * 3 + 2] = Sixteen(colour.b);
@@ -64,38 +56,59 @@ namespace Dystopographika
             return picture;
         }
 
+        static Color Tinted(float grey, Color mark) => Color.Lerp(new Color(grey, grey, grey), mark, Mix);
+
         static ushort Sixteen(float value) => (ushort)Mathf.RoundToInt(Mathf.Clamp01(value) * 65535f);
 
         /// <summary>
-        /// Reads a picture as a painted map. Null when nothing in it is blue or green:
-        /// such a picture is a plain heightmap.
+        /// Reads a picture as a painted map: its heights, and a mark for each pixel.
+        /// Null when nothing in it is blue or green: such a picture is a plain heightmap.
+        /// The height under a tint is right for a tint this tool painted. Under any other
+        /// blue or green it is a guess, which only shows if the mark is later removed.
         /// </summary>
         public static Heightmap Read(int width, int height, float[] red, float[] green, float[] blue)
         {
-            bool anyWater = false, anyPlane = false;
-            for (int i = 0; i < red.Length && !(anyWater && anyPlane); i++)
-            {
-                if (IsWater(red[i], green[i], blue[i])) anyWater = true;
-                else if (IsPlane(red[i], green[i], blue[i])) anyPlane = true;
-            }
-            if (!anyWater && !anyPlane) return null;
-
-            float lowest = anyWater ? Water : 0f;
+            var marks = new Mark[red.Length];
             var values = new float[red.Length];
+            int marked = 0;
             for (int i = 0; i < values.Length; i++)
             {
-                float grey = (red[i] + green[i] + blue[i]) / 3;
-                values[i] =
-                    IsWater(red[i], green[i], blue[i]) ? 0f :
-                    IsPlane(red[i], green[i], blue[i]) ? (PlaneStart + PlaneEnd) / 2 :
-                    grey >= MidGrey ? Mathf.Lerp(PlaneEnd, 1f, Mathf.InverseLerp(MidGrey, 1f, grey)) :
-                    Mathf.Lerp(lowest, PlaneStart, Mathf.InverseLerp(0f, MidGrey, grey));
+                marks[i] = IsWater(red[i], green[i], blue[i]) ? Mark.Water : IsPlane(red[i], green[i], blue[i]) ? Mark.Plane : Mark.None;
+                if (marks[i] == Mark.None)
+                {
+                    values[i] = (red[i] + green[i] + blue[i]) / 3;
+                    continue;
+                }
+                Color mark = marks[i] == Mark.Water ? WaterColour : PlaneColour;
+                // Both colours have the least of their red, so red says most about the grey.
+                values[i] = Mathf.Clamp01((red[i] - Mix * mark.r) / (1f - Mix));
+                marked++;
             }
-            return new Heightmap(width, height, values, painted: true, paintedWater: anyWater);
+            return marked == 0 ? null : new Heightmap(width, height, values, marks);
         }
 
         static bool IsWater(float red, float green, float blue) => blue - Mathf.Max(red, green) > Tint;
 
         static bool IsPlane(float red, float green, float blue) => green - Mathf.Max(red, blue) > Tint;
+
+        /// <summary>
+        /// A painted map as a plain map of values, for the cursors given: every pixel
+        /// marked as plane is put in the middle of the band, and every pixel marked as
+        /// water at the bottom, below the water cursor. On a map with no water (`water`
+        /// at 0) nothing can be under it, and a water mark changes nothing. A map with no
+        /// marks is returned as it is.
+        /// </summary>
+        public static Heightmap Apply(Heightmap map, float water, float planeStart, float planeEnd)
+        {
+            if (!map.IsPainted) return map;
+
+            var values = (float[])map.Values.Clone();
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (map.Marks[i] == Mark.Plane) values[i] = (planeStart + planeEnd) / 2;
+                else if (map.Marks[i] == Mark.Water && water > 0f) values[i] = 0f;
+            }
+            return new Heightmap(map.Width, map.Height, values);
+        }
     }
 }

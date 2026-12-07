@@ -23,23 +23,34 @@ namespace Dystopographika
         /// </summary>
         public static Heightmap Decode(byte[] file)
         {
+            Channels(file, out int width, out int height, out float[] values, out float[] green, out float[] blue);
+            Heightmap painted = green != null ? PaintedMap.Read(width, height, values, green, blue) : null;
+            return painted ?? new Heightmap(width, height, values);
+        }
+
+        /// <summary>The picture's red channel, or its grey, and its green and blue channels if it is in colour.</summary>
+        static void Channels(byte[] file, out int width, out int height, out float[] values, out float[] green, out float[] blue)
+        {
             int bitDepth = BitDepth(file);
             if (bitDepth == 0) throw new InvalidDataException("The heightmap is not a PNG file.");
             if (bitDepth != 8 && bitDepth != 16)
-                throw new InvalidDataException($"{bitDepth}-bit PNG files are not supported. Save the heightmap as 8-bit or 16-bit greyscale.");
+                throw new InvalidDataException($"{bitDepth}-bit PNG files are not supported. Save the picture with 8 or 16 bits per channel.");
             int colourType = file[25];
             if (colourType == 3)
-                throw new InvalidDataException("Indexed-colour PNG files are not supported. Save the heightmap as greyscale.");
+                throw new InvalidDataException("Indexed-colour PNG files are not supported. Save a heightmap as greyscale, and a painted map as RGB colour.");
             if (file[28] != 0)
-                throw new InvalidDataException("Interlaced PNG files are not supported. Save the heightmap without interlacing.");
+                throw new InvalidDataException("Interlaced PNG files are not supported. Save the picture without interlacing.");
 
-            int width = ReadInt(file, 16), height = ReadInt(file, 20);
+            width = ReadInt(file, 16);
+            height = ReadInt(file, 20);
+            if (width <= 0 || height <= 0) throw new InvalidDataException(Damaged);
             int channels = colourType == 0 ? 1 : colourType == 2 ? 3 : colourType == 4 ? 2 : 4;
             int bytesPerPixel = channels * bitDepth / 8;
             int bytesPerChannel = bitDepth / 8;
             bool colour = channels >= 3;
-            var values = new float[width * height];
-            float[] green = colour ? new float[width * height] : null, blue = colour ? new float[width * height] : null;
+            values = new float[width * height];
+            green = colour ? new float[width * height] : null;
+            blue = colour ? new float[width * height] : null;
             byte[] row = new byte[width * bytesPerPixel], above = new byte[width * bytesPerPixel];
 
             try
@@ -69,13 +80,11 @@ namespace Dystopographika
                     }
                 }
             }
-            catch (Exception e) when (e.Message != Damaged)
+            catch (Exception e)
             {
                 // DeflateStream reports bad data in its own words. Say it in ours.
                 throw new InvalidDataException(Damaged, e);
             }
-            Heightmap painted = colour ? PaintedMap.Read(width, height, values, green, blue) : null;
-            return painted ?? new Heightmap(width, height, values);
         }
 
         static float Sample(byte[] row, int at, int bitDepth) =>

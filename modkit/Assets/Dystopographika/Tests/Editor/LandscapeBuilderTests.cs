@@ -577,6 +577,8 @@ namespace Dystopographika.Tests
             Assert.IsNull(Load<GameObject>("Landscape Custom Water.prefab"));
             Assert.IsNull(Load<ModLandscapeDefinition>("Landscape Definition Custom Water.asset"));
             Assert.AreEqual(1, Load<ModContentManifest>("Manifest.asset").LandscapeCollection.Landscapes.Length);
+            Assert.IsNull(Load<Material>("Custom Water.mat"), "its material goes too, or the dry mod would bundle the water shader");
+            Assert.IsNull(Load<Texture2D>("Ripples.png"));
         }
 
         // Everything in the mod folder is bundled, so a landscape that is no longer
@@ -604,6 +606,41 @@ namespace Dystopographika.Tests
             LandscapeBuilder.Make(settings, Ramp());
 
             Assert.AreEqual(normalId, Load<ModLandscapeDefinition>("Landscape Definition.asset").Id);
+            Assert.AreEqual(customId, Load<ModLandscapeDefinition>("Landscape Definition Custom Water.asset").Id);
+        }
+
+        // The id of a landscape that comes back is worked out from the one that stayed,
+        // not from the map's name, which may have changed in between.
+        [Test]
+        public void MakeAgain_BringsNormalWaterBackUnderItsOldId_EvenAfterTheMapIsRenamed()
+        {
+            LandscapeSettings settings = Settings();
+            settings.normalWater = true;
+            LandscapeBuilder.Make(settings, Ramp());
+            string normalId = Load<ModLandscapeDefinition>("Landscape Definition.asset").Id;
+
+            settings.normalWater = false;
+            LandscapeBuilder.Make(settings, Ramp());
+            settings.landscapeName = "Renamed";
+            settings.normalWater = true;
+            LandscapeBuilder.Make(settings, Ramp());
+
+            Assert.AreEqual(normalId, Load<ModLandscapeDefinition>("Landscape Definition.asset").Id);
+        }
+
+        [Test]
+        public void MakeAgain_BringsTheWaterBackUnderItsOldId_EvenAfterTheMapIsRenamed()
+        {
+            LandscapeSettings settings = Settings();
+            LandscapeBuilder.Make(settings, Ramp());
+            string customId = Load<ModLandscapeDefinition>("Landscape Definition Custom Water.asset").Id;
+
+            settings.waterPlane = false;
+            LandscapeBuilder.Make(settings, Ramp());
+            settings.landscapeName = "Renamed";
+            settings.waterPlane = true;
+            LandscapeBuilder.Make(settings, Ramp());
+
             Assert.AreEqual(customId, Load<ModLandscapeDefinition>("Landscape Definition Custom Water.asset").Id);
         }
 
@@ -708,6 +745,73 @@ namespace Dystopographika.Tests
             UnityEngine.Object.DestroyImmediate(asShipped);
         }
 
+        // The ripples are the tool's as well: a mod first made with an older tool gets today's.
+        [Test]
+        public void MakeAgain_BringsTheRipplesUpToDate()
+        {
+            LandscapeBuilder.Make(Settings(), Ramp());
+            var old = new Texture2D(4, 4);
+            File.WriteAllBytes(Folder + "/Ripples.png", old.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(old);
+            AssetDatabase.ImportAsset(Folder + "/Ripples.png", ImportAssetOptions.ForceUpdate);
+            Assert.AreEqual(4, Load<Texture2D>("Ripples.png").width);
+
+            LandscapeBuilder.Make(Settings(), Ramp());
+
+            Assert.AreEqual(256, Load<Texture2D>("Ripples.png").width);
+            Assert.AreSame(Load<Texture2D>("Ripples.png"), Load<Material>("Custom Water.mat").GetTexture("_Ripples"));
+        }
+
+        [Test]
+        public void Make_WithAThumbnailChosen_UsesIt_ReadableForTheModKit()
+        {
+            string file = Path.Combine(Path.GetTempPath(), "Dystopographika Test Thumbnail.png");
+            var picture = new Texture2D(8, 4);
+            File.WriteAllBytes(file, picture.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(picture);
+            try
+            {
+                LandscapeSettings settings = Settings();
+                settings.thumbnailPath = file;
+
+                LandscapeBuilder.Make(settings, Ramp());
+
+                Texture2D thumbnail = Load<Texture2D>("Thumbnail.png");
+                Assert.AreEqual(8, thumbnail.width);
+                Assert.AreEqual(4, thumbnail.height);
+                Assert.IsTrue(thumbnail.isReadable);
+                Assert.AreSame(thumbnail, Load<ModContentManifest>("Manifest.asset").PreviewImage);
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        // The mod's own thumbnail is the obvious file to choose after touching up the
+        // picture the tool made.
+        [Test]
+        public void Make_WithTheModsOwnThumbnailChosen_KeepsIt()
+        {
+            LandscapeSettings settings = Settings();
+            LandscapeBuilder.Make(settings, Ramp());
+            settings.thumbnailPath = Path.GetFullPath(Folder + "/Thumbnail.png");
+            byte[] before = File.ReadAllBytes(settings.thumbnailPath);
+
+            LandscapeBuilder.Make(settings, Ramp());
+
+            Assert.AreEqual(before, File.ReadAllBytes(settings.thumbnailPath));
+        }
+
+        [Test]
+        public void Load_OfAPresetThatCannotBeRead_IsNothing()
+        {
+            LandscapeBuilder.Make(Settings(), Ramp());
+            File.WriteAllText(Folder + "/Dystopographika~/preset.json", "not json at all");
+
+            Assert.IsNull(LandscapeSettings.Load(ModName));
+        }
+
         [Test]
         public void Make_SavesTheSettingsWithTheMod()
         {
@@ -804,13 +908,14 @@ namespace Dystopographika.Tests
         }
 
         // Exporting the map and making the landscape from the export, untouched, gives
-        // the landscape the heightmap itself gives.
+        // the landscape the heightmap itself gives, whatever the edge softness.
         [TestCase(true)]
         [TestCase(false)]
         public void ExportPaintedMap_ThenMake_GivesTheSameTerrain(bool water)
         {
             LandscapeSettings settings = Settings();
             settings.waterPlane = water;
+            settings.knee = 0.05f;
             string prefab = water ? Custom : Plain;
             string file = Path.Combine(Path.GetTempPath(), "Dystopographika Test Painted.png");
             try
@@ -822,17 +927,12 @@ namespace Dystopographika.Tests
 
                 LandscapeBuilder.ExportPaintedMap(settings, Ramp(), file);
                 Heightmap painted = HeightmapFile.Load(file);
-                // The cursors no longer matter: the picture says what is water and plane.
-                settings.water = settings.planeStart = 0.05f;
-                settings.planeEnd = 0.95f;
-                settings.waterPlane = !water;
                 LandscapeBuilder.Make(settings, painted);
 
                 Assert.IsTrue(painted.IsPainted);
                 terrain = Load<GameObject>(prefab).GetComponentInChildren<Terrain>();
                 for (int x = 0; x < 33; x++)
                     Assert.AreEqual(expected[x], terrain.transform.localPosition.y + terrain.terrainData.GetHeight(x, 16), 2e-3f, $"column {x}");
-                Assert.AreEqual(0.05f, LandscapeSettings.Load(ModName).planeStart, "the mod's saved settings are the window's own");
             }
             finally
             {
@@ -857,13 +957,63 @@ namespace Dystopographika.Tests
                 Heightmap painted = HeightmapFile.Load(file);
 
                 Assert.AreEqual(33, painted.Width);
-                Assert.That(painted[16, 16], Is.InRange(PaintedMap.PlaneStart, PaintedMap.PlaneEnd), "the pit is painted as plane");
+                Assert.AreEqual(Mark.Plane, painted.Marks[16 * 33 + 16], "the pit is marked as plane");
+                Assert.AreEqual(0.5f, LandscapeBuilder.Marked(painted, settings)[16, 16], 1e-4f, "and made as plane");
                 Assert.AreEqual(1f, painted[0, 0], "the peak is white");
             }
             finally
             {
                 File.Delete(file);
             }
+        }
+
+        // A mark wins over the cursors, and the grey under it, which may be anything,
+        // is not blurred into the land beside it.
+        [Test]
+        public void APaintedMapsMarks_AreLaidOverItBeforeItIsSmoothed()
+        {
+            // All of it as high as land gets, and the left half marked as plane.
+            const int size = 33;
+            var values = new float[size * size];
+            var marks = new Mark[size * size];
+            for (int i = 0; i < values.Length; i++)
+            {
+                marks[i] = i % size < size / 2 ? Mark.Plane : Mark.None;
+                values[i] = marks[i] == Mark.Plane ? 0f : 1f;
+            }
+            LandscapeSettings settings = Settings();
+
+            Heightmap map = LandscapeBuilder.TerrainMap(LandscapeBuilder.Marked(new Heightmap(size, size, values, marks), settings), 1f);
+
+            Assert.AreEqual(0.5f, map[2, 16], 1e-4f, "plane, well inside the mark");
+            Assert.AreEqual(1f, map[size - 3, 16], 1e-4f, "the hill, well outside it");
+            for (int x = 0; x < size; x++) Assert.GreaterOrEqual(map[x, 16], 0.5f - 1e-4f, $"column {x}: nothing of the black under the mark");
+        }
+
+        // Smoothing is in pixels of the heightmap file, and a Gaussian falls to
+        // exp(-1 / 2σ²) of its peak one pixel out. The terrain here is the file's size.
+        [Test]
+        public void TerrainMap_SmoothsByAsManyPixelsAsAsked()
+        {
+            var values = new float[33 * 33];
+            values[16 * 33 + 16] = 1f;
+
+            Heightmap map = LandscapeBuilder.TerrainMap(new Heightmap(33, 33, values), 1.5f);
+
+            Assert.AreEqual(Mathf.Exp(-1f / 4.5f), map[17, 16] / map[16, 16], 1e-4f);
+        }
+
+        // The preview is half the size here, so three pixels of the file are one and a half of its own.
+        [Test]
+        public void PreviewMap_SmoothsInPixelsOfTheHeightmapFile()
+        {
+            var values = new float[64 * 64];
+            values[30 * 64 + 30] = values[30 * 64 + 31] = values[31 * 64 + 30] = values[31 * 64 + 31] = 1f;
+
+            Heightmap map = LandscapeBuilder.PreviewMap(new Heightmap(64, 64, values), 3f, 32);
+
+            Assert.AreEqual(32, map.Width);
+            Assert.AreEqual(Mathf.Exp(-1f / 4.5f), map[16, 15] / map[15, 15], 1e-4f);
         }
 
         [TestCase(2000, 500)]

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
 using UnityEngine;
 
 namespace Dystopographika
@@ -159,17 +158,23 @@ namespace Dystopographika
         /// <summary>The width of the build area the map is made for, in units.</summary>
         public float BuildArea => BuildAreaSize * BuildAreaScale(mapSize);
 
+        /// <summary>The build area's share of the map's width, kept to what a map can have: from 1% to all of it.</summary>
+        public float BuildAreaFraction => Mathf.Clamp(buildAreaShare, 0.01f, 1f);
+
         /// <summary>
         /// The width of the whole map in the game, in units: wide enough that the build
         /// area is its share of it.
         /// </summary>
-        public float WorldSize => BuildArea / Mathf.Clamp(buildAreaShare, 0.01f, 1f);
+        public float WorldSize => BuildArea / BuildAreaFraction;
 
         /// <summary>
         /// What the landscapes tell the game. The flag is all or nothing: a map made for
         /// 200% has to allow 400% as well, and will show bare ground at its edges there.
         /// </summary>
         public bool AllowsLargerMapSizes => mapSize > 100;
+
+        /// <summary>Every kind of water, in the order the game lists a mod's landscapes: ours first.</summary>
+        public static readonly WaterKind[] WaterKinds = { WaterKind.Custom, WaterKind.Normal };
 
         /// <summary>
         /// The landscapes the mod holds, in the order the game lists them: the map with
@@ -186,6 +191,10 @@ namespace Dystopographika
 
         /// <summary>What sets a landscape's asset files apart: "Landscape.prefab", "Landscape Custom Water.prefab".</summary>
         public static string FileSuffix(WaterKind kind) => kind == WaterKind.Custom ? " Custom Water" : "";
+
+        public string PrefabPath(WaterKind kind) => $"{Folder}/Landscape{FileSuffix(kind)}.prefab";
+
+        public string DefinitionPath(WaterKind kind) => $"{Folder}/Landscape Definition{FileSuffix(kind)}.asset";
 
         public void Write(string path)
         {
@@ -206,27 +215,8 @@ namespace Dystopographika
             }
         }
 
-        /// <summary>The value below which the preview is blue. Nothing is, on a dry map.</summary>
-        public float PaintedWater => waterPlane ? water : 0f;
-
-        /// <summary>
-        /// The settings to make a map with. For a heightmap, these. A painted map says
-        /// for itself what is water and what is plane, so for one of those it is a copy
-        /// with the cursors at the painted map's fixed levels, and with water if
-        /// something is painted blue. The settings themselves keep their cursors, for
-        /// the next heightmap.
-        /// </summary>
-        public LandscapeSettings For(Heightmap source)
-        {
-            if (source == null || !source.IsPainted) return this;
-
-            LandscapeSettings copy = FromJson(ToJson());
-            copy.water = source.HasPaintedWater ? PaintedMap.Water : 0f;
-            copy.planeStart = PaintedMap.PlaneStart;
-            copy.planeEnd = PaintedMap.PlaneEnd;
-            copy.waterPlane = source.HasPaintedWater;
-            return copy;
-        }
+        /// <summary>The value below which the map is under water. Nothing is, on a dry map.</summary>
+        public float Waterline => waterPlane ? water : 0f;
 
         public HeightCurve Curve() =>
             new HeightCurve(planeStart, planeEnd, PeakRise, BedDrop, knee, water, waterPlane ? WaterDrop : 0f);
@@ -318,19 +308,37 @@ namespace Dystopographika
                 problems.Add($"The heightmap is {source.Width} x {source.Height}. Only square heightmaps work for now.");
 
             if (!IsFolderName(modName))
-                problems.Add("Enter a mod name. It becomes a folder name, so it cannot contain \\ / : * ? \" < > | or end in a dot.");
+                problems.Add("Enter a mod name. It becomes a folder name, so it cannot contain \\ / : * ? \" < > | [ ], "
+                    + "begin or end with a space, begin with a dot, or end in a dot or a tilde.");
             else if (Directory.Exists(Folder) && !Directory.Exists(PresetFolder))
                 problems.Add($"{Folder} already exists and was not made by this tool. Choose another mod name.");
 
             if (Array.IndexOf(MapSizes, mapSize) < 0) problems.Add("Map size must be 100, 200 or 400, the sizes the game offers.");
+
+            if (!string.IsNullOrEmpty(thumbnailPath) && !File.Exists(thumbnailPath))
+                problems.Add($"The thumbnail {thumbnailPath} is not there. Choose another, or clear it to use the preview.");
+
+            // The window keeps these two in order. A preset written by hand, or by another
+            // program, need not be. Written as "not all right" so that a NaN is caught too.
+            if (!(water >= 0f && water <= 1f && planeStart >= 0f && planeStart <= planeEnd && planeEnd <= 1f))
+                problems.Add("The water level, plane start and plane end must lie between 0 and 1, with the plane start no higher than the plane end.");
+            if (!(peakHeightMetres >= 0f && lowestDepthMetres >= 0f && buildableDepthMetres >= 0f))
+                problems.Add("The heights and depths cannot be negative.");
             return problems;
         }
 
+        /// <summary>
+        /// Whether a name can be the mod's folder: one that Windows can make, Unity
+        /// imports and Addressables can build. Unity leaves out folders that begin with
+        /// a dot or end in a tilde, and Addressables reads square brackets as "this
+        /// part of that asset".
+        /// </summary>
         static bool IsFolderName(string name) =>
             !string.IsNullOrWhiteSpace(name)
             && name == name.Trim()
-            && !name.EndsWith(".")
-            && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+            && !name.StartsWith(".") && !name.EndsWith(".") && !name.EndsWith("~")
+            && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
+            && name.IndexOfAny(new[] { '[', ']' }) < 0;
 
         public string ToJson() => JsonUtility.ToJson(this, true);
 
@@ -355,31 +363,14 @@ namespace Dystopographika
             }
         }
 
+        /// <summary>Saves the settings as the mod's preset.</summary>
         public void Save()
         {
             if (PresetFolder == OldPresetFolder) Directory.Move(OldPresetFolder, NewPresetFolder);
-            Directory.CreateDirectory(PresetFolder);
-            File.WriteAllText(PresetPath, ToJson());
+            Write(PresetPath);
         }
 
-        /// <summary>The settings a mod was last made with, or null when it has none.</summary>
-        public static LandscapeSettings Load(string modName)
-        {
-            string path = new LandscapeSettings { modName = modName }.PresetPath;
-            return File.Exists(path) ? FromJson(File.ReadAllText(path)) : null;
-        }
-
-        /// <summary>Lower-case letters, digits and single dashes: safe as a landscape id and as a file name.</summary>
-        public static string Slug(string name)
-        {
-            var slug = new StringBuilder();
-            foreach (char c in name.ToLowerInvariant())
-            {
-                if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) slug.Append(c);
-                else if (slug.Length > 0 && slug[slug.Length - 1] != '-') slug.Append('-');
-            }
-            string result = slug.ToString().TrimEnd('-');
-            return result.Length > 0 ? result : "landscape";
-        }
+        /// <summary>The settings a mod was last made with, or null when it has none or they cannot be read.</summary>
+        public static LandscapeSettings Load(string modName) => Read(new LandscapeSettings { modName = modName }.PresetPath);
     }
 }

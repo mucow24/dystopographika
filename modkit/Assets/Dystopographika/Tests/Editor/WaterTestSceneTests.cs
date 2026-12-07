@@ -15,13 +15,14 @@ namespace Dystopographika.Tests
         const string ModName = "Dystopographika Test Water Scene";
         const int Size = 160;
 
-        // Land in the northern half and sea in the southern, 50 units across: one
-        // straight coast along the middle, facing south.
-        static void MakeACoast(bool water = true, bool limitBuilding = false)
+        // Land in the north and sea in the south, 50 units across: one straight coast
+        // facing south. Along the middle of the map, unless the land is given fewer of
+        // the heightmap's 65 rows.
+        static void MakeACoast(bool water = true, bool limitBuilding = false, int landRows = 32)
         {
             const int size = 65;
             var values = new float[size * size];
-            for (int i = 0; i < values.Length; i++) values[i] = i / size < size / 2 ? 0.5f : 0f;
+            for (int i = 0; i < values.Length; i++) values[i] = i / size < landRows ? 0.5f : 0f;
             // One high point in the north-west corner, or the land would be the map's highest and so a hill.
             values[0] = 1f;
             LandscapeBuilder.Make(new LandscapeSettings
@@ -81,10 +82,12 @@ namespace Dystopographika.Tests
         [Test]
         public void LargestCoast_NeedsLandAsWideAsTheTowers()
         {
-            // A sea with a pier three cells wide standing out into it.
-            var (plane, water) = Map(60, new RectInt(0, 0, 60, 30));
-            for (int z = 20; z < 30; z++)
-                for (int x = 29; x < 32; x++)
+            // A sea with a pier three cells wide standing out into it. The sea is deeper
+            // than counts on both sides of the pier's end, which is nearer the middle of
+            // the map than the mainland: only its width rules the pier out.
+            var (plane, water) = Map(80, new RectInt(0, 0, 80, 50));
+            for (int z = 40; z < 50; z++)
+                for (int x = 39; x < 42; x++)
                 {
                     water[x, z] = false;
                     plane[x, z] = true;
@@ -92,7 +95,7 @@ namespace Dystopographika.Tests
 
             Vector2Int? coast = WaterTestScene.LargestCoast(plane, water);
 
-            Assert.AreEqual(30, coast.Value.y, "on the mainland, not on the end of the pier");
+            Assert.AreEqual(50, coast.Value.y, "on the mainland, not on the end of the pier");
         }
 
         [Test]
@@ -118,7 +121,8 @@ namespace Dystopographika.Tests
         [Test]
         public void Open_ShowsTheMadeLandscapeWithItsOwnWater_AtNight_WithTowersOnTheCoast()
         {
-            MakeACoast();
+            // The coast lies well north of the middle, where the towers go when no coast is found.
+            MakeACoast(landRows: 16);
 
             Vector3 towers = WaterTestScene.Open(ModName);
 
@@ -129,7 +133,7 @@ namespace Dystopographika.Tests
             Assert.AreEqual("Dystopographika/Water", landscape.transform.Find("Water").GetComponent<MeshRenderer>().sharedMaterial.shader.name);
             Assert.AreEqual("Universal Render Pipeline/Terrain/Lit", terrain.materialTemplate.shader.name, "the terrain as the game shows it");
 
-            Assert.That(towers.z, Is.InRange(0f, 2.5f), "on the land, at the coast");
+            Assert.That(towers.z, Is.InRange(12.5f, 16f), "on the land, at the coast: the waterline is at 12.9");
             Assert.That(towers.x, Is.InRange(-2f, 2f), "at the middle of it");
             GameObject[] stood = Object.FindObjectsOfType<MeshRenderer>().Select(r => r.gameObject).Where(o => o.name == "Tower").ToArray();
             Assert.GreaterOrEqual(stood.Length, 5);
@@ -206,65 +210,33 @@ namespace Dystopographika.Tests
 
         // The Scene view has no camera of ours to tell to keep a picture of the scene:
         // it does what the project's render settings say, and the ModKit's say no.
+        // Those settings are the ModKit's and stay as they are. The scene once switched
+        // one of them on while it was open, and twice that ended up saved in the
+        // ModKit's file. Now it asks for the picture in the Scene view's own drawing,
+        // and only while the test scene is the one that is open.
         [Test]
-        public void Open_HasTheSceneViewKeepAPictureOfTheScene_UntilTheSceneIsLeft()
+        public void TheSceneView_ShowsTheTowersMirroredInTheWater_AndTheModKitsSettingsAreLeftAlone()
         {
             UniversalRenderPipelineAsset pipeline = UniversalRenderPipeline.asset;
             Assert.IsFalse(pipeline.supportsCameraOpaqueTexture, "the ModKit's own setting");
             MakeACoast();
 
-            WaterTestScene.Open(ModName);
-            Assert.IsTrue(pipeline.supportsCameraOpaqueTexture);
-
-            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            Assert.IsFalse(pipeline.supportsCameraOpaqueTexture, "put back");
-        }
-
-        // The switch alone is never saved: Unity writes only what is marked as changed.
-        // But URP marks its settings as changed whenever a mod is compiled, and the
-        // next save then writes all of them, the switch included. Making a landscape
-        // saves, and so does closing the editor. That is how a ModKit's file came to
-        // say yes, after which the scene could no longer tell that it was not meant to.
-        [Test]
-        public void TheSwitch_StaysOutOfTheModKitsFile_WhenEverythingIsSavedWithTheSceneOpen()
-        {
-            UniversalRenderPipelineAsset pipeline = UniversalRenderPipeline.asset;
-            string InTheFile() => File.ReadLines(AssetDatabase.GetAssetPath(pipeline)).First(line => line.Contains("m_RequireOpaqueTexture")).Trim();
-            MakeACoast();
-            WaterTestScene.Open(ModName);
-            try
-            {
-                EditorUtility.SetDirty(pipeline);
-                AssetDatabase.SaveAssets();
-
-                Assert.AreEqual("m_RequireOpaqueTexture: 0", InTheFile());
-                Assert.IsTrue(pipeline.supportsCameraOpaqueTexture, "and the Scene view still mirrors");
-            }
-            finally
-            {
-                // Whatever happened, the file ends as the ModKit's: with the scene left, the setting is off again.
-                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-                EditorUtility.SetDirty(pipeline);
-                AssetDatabase.SaveAssets();
-            }
-            Assert.AreEqual("m_RequireOpaqueTexture: 0", InTheFile(), "and after a save with the scene left");
-        }
-
-        [Test]
-        public void TheSceneView_ShowsTheTowersMirroredInTheWater()
-        {
-            MakeACoast();
             Vector3 towers = WaterTestScene.Open(ModName);
-
-            // As the project is without the scene: no picture kept, and plain grey where
-            // one from an earlier camera might still be lying about.
-            UniversalRenderPipeline.asset.supportsCameraOpaqueTexture = false;
-            Shader.SetGlobalTexture("_CameraOpaqueTexture", Texture2D.grayTexture);
-            int withoutThePicture = LitWindowsOnTheWater(towers);
-            UniversalRenderPipeline.asset.supportsCameraOpaqueTexture = true;
             int mirrored = LitWindowsOnTheWater(towers);
+            Assert.IsFalse(pipeline.supportsCameraOpaqueTexture, "left as the ModKit has it");
 
-            Assert.Greater(mirrored, withoutThePicture + 60, "the towers' lit windows show on the water in front of them");
+            // The same things put into another scene by hand, with plain grey where the
+            // picture kept for the camera before might still be lying about.
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var landscape = (GameObject)PrefabUtility.InstantiatePrefab(WaterTestScene.Prefab(ModName, WaterKind.Custom));
+            WaterTestScene.AddLight(night: true);
+            WaterTestScene.AddGlow();
+            Vector3 sameTowers = WaterTestScene.StandTowers(landscape);
+            Shader.SetGlobalTexture("_CameraOpaqueTexture", Texture2D.grayTexture);
+            int inAnotherScene = LitWindowsOnTheWater(sameTowers);
+
+            Assert.AreEqual(towers, sameTowers);
+            Assert.Greater(mirrored, inAnotherScene + 60, "the towers' lit windows show on the water in front of them, in the test scene and nowhere else");
         }
 
         // The game's own lights are not in the ModKit. Seen in the game from above, the

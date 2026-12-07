@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Neo3.ModKit;
 using Neo3.ModKit.Public;
 using Neo3.ModKit.Public.Collections;
@@ -16,12 +17,15 @@ using UnityEngine;
 namespace Dystopographika
 {
     /// <summary>
-    /// The only place that talks to the Dystopika ModKit. If a ModKit update changes
-    /// its API, this is the file that stops compiling.
+    /// The only part of the tool that talks to the Dystopika ModKit. A ModKit update
+    /// that changes its public API stops this file compiling. One that renames a
+    /// private field does not: those are set by name, the way the Inspector sets
+    /// them, and Field says which name is gone.
     /// </summary>
     public static class ModKitBridge
     {
         const string ManifestFile = "/Manifest.asset";
+        const string CustomWaterSuffix = "-custom-water";
 
         // Unity unloads assets that only a local variable refers to, and the Addressables
         // build triggers that. Without this the ModKit finds the manifest's landscape
@@ -40,55 +44,49 @@ namespace Dystopographika
         /// landscape collection, and a landscape definition for each kind of water that
         /// has a prefab. The game lists them in the collection's order: ours first.
         /// </summary>
-        public static void WriteMod(string folder, LandscapeSettings settings, IReadOnlyDictionary<WaterKind, GameObject> prefabs, Texture2D thumbnail)
+        public static void WriteMod(LandscapeSettings settings, IReadOnlyDictionary<WaterKind, GameObject> prefabs, Texture2D thumbnail)
         {
-            // Each object is filled in completely before its file is written. Creating a
-            // file first and filling it in afterwards leaves a moment when the file holds
-            // default values, and if Unity reloads it in that moment the real ones are lost.
-            string manifestPath = folder + ManifestFile, collectionPath = folder + "/Landscape Collection.asset";
-            var manifest = LoadOrNew<ModContentManifest>(manifestPath, out bool isNewManifest);
+            string manifestPath = settings.Folder + ManifestFile, collectionPath = settings.Folder + "/Landscape Collection.asset";
+            ModContentManifest manifest = LoadOrNew<ModContentManifest>(manifestPath);
             // Ids are made once and never change, because saved cities refer to them.
             if (string.IsNullOrEmpty(manifest.Id)) manifest.Id = Guid.NewGuid().ToString();
+            string id = LandscapeId(settings, manifest);
 
             var definitions = new List<ModLandscapeDefinition>();
-            foreach (WaterKind kind in new[] { WaterKind.Custom, WaterKind.Normal })
+            foreach (WaterKind kind in LandscapeSettings.WaterKinds)
             {
-                string path = $"{folder}/Landscape Definition{LandscapeSettings.FileSuffix(kind)}.asset";
+                string path = settings.DefinitionPath(kind);
                 if (!prefabs.TryGetValue(kind, out GameObject prefab))
                 {
-                    // Left over from a run that asked for it.
-                    if (File.Exists(path)) AssetDatabase.DeleteAsset(path);
+                    AssetFiles.Delete(path);
                     continue;
                 }
 
-                var landscape = LoadOrNew<ModLandscapeDefinition>(path, out bool isNew);
+                ModLandscapeDefinition landscape = LoadOrNew<ModLandscapeDefinition>(path);
                 // These are private fields, so they are set the way the Inspector sets them.
                 var fields = new SerializedObject(landscape);
                 // A new definition starts with the ModKit's placeholder id, the same in every mod.
-                if (isNew)
-                {
-                    string id = LandscapeSettings.Slug(settings.DisplayName) + "-" + manifest.Id.Substring(0, 8);
-                    fields.FindProperty("id").stringValue = kind == WaterKind.Custom ? id + "-custom-water" : id;
-                }
-                fields.FindProperty("name").stringValue = settings.DisplayNameFor(kind);
-                fields.FindProperty("thumbnail").objectReferenceValue = thumbnail;
-                fields.FindProperty("landscapeResource.m_AssetGUID").stringValue = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(prefab));
+                if (!AssetDatabase.Contains(landscape))
+                    Field(fields, "id").stringValue = kind == WaterKind.Custom ? id + CustomWaterSuffix : id;
+                Field(fields, "name").stringValue = settings.DisplayNameFor(kind);
+                Field(fields, "thumbnail").objectReferenceValue = thumbnail;
+                Field(fields, "landscapeResource.m_AssetGUID").stringValue = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(prefab));
                 // The landscape takes the place of the game's own grid and mountains.
-                fields.FindProperty("disableDefaultGridMesh").boolValue = true;
-                fields.FindProperty("disableDefaultLandscape").boolValue = true;
-                fields.FindProperty("allowLargerMapSizes").boolValue = settings.AllowsLargerMapSizes;
+                Field(fields, "disableDefaultGridMesh").boolValue = true;
+                Field(fields, "disableDefaultLandscape").boolValue = true;
+                Field(fields, "allowLargerMapSizes").boolValue = settings.AllowsLargerMapSizes;
                 fields.ApplyModifiedPropertiesWithoutUndo();
-                Store(landscape, path, isNew);
+                AssetFiles.Store(landscape, path);
                 definitions.Add(landscape);
             }
 
-            var collection = LoadOrNew<ModLandscapeCollection>(collectionPath, out bool isNewCollection);
+            ModLandscapeCollection collection = LoadOrNew<ModLandscapeCollection>(collectionPath);
             var collectionFields = new SerializedObject(collection);
-            SerializedProperty landscapes = collectionFields.FindProperty("landscapes");
+            SerializedProperty landscapes = Field(collectionFields, "landscapes");
             landscapes.arraySize = definitions.Count;
             for (int i = 0; i < definitions.Count; i++) landscapes.GetArrayElementAtIndex(i).objectReferenceValue = definitions[i];
             collectionFields.ApplyModifiedPropertiesWithoutUndo();
-            Store(collection, collectionPath, isNewCollection);
+            AssetFiles.Store(collection, collectionPath);
 
             manifest.ModKitVersion = ModKitVersion.Version;
             manifest.Name = settings.modName;
@@ -96,13 +94,45 @@ namespace Dystopographika
             manifest.Version = settings.version;
             manifest.MinorVersion = settings.minorVersion;
             manifest.PreviewImage = thumbnail;
+            manifest.LandscapeCollection = collection;
             var manifestFields = new SerializedObject(manifest);
-            manifestFields.FindProperty("landscapeCollection").objectReferenceValue = collection;
-            SerializedProperty includes = manifestFields.FindProperty("includes");
+            SerializedProperty includes = Field(manifestFields, "includes");
             includes.arraySize = 1;
             includes.GetArrayElementAtIndex(0).objectReferenceValue = AuthorConfig().baseContentInclude;
             manifestFields.ApplyModifiedPropertiesWithoutUndo();
-            Store(manifest, manifestPath, isNewManifest);
+            AssetFiles.Store(manifest, manifestPath);
+        }
+
+        /// <summary>
+        /// The id of the mod's landscape. The version with our own water carries it with
+        /// a suffix. It is made once, from the name the landscape has at the time, and
+        /// from then on read back from whichever definition the mod still holds: a
+        /// landscape that goes and comes back must get its old id, whatever the map is
+        /// called by then.
+        /// </summary>
+        static string LandscapeId(LandscapeSettings settings, ModContentManifest manifest)
+        {
+            var normal = AssetDatabase.LoadAssetAtPath<ModLandscapeDefinition>(settings.DefinitionPath(WaterKind.Normal));
+            if (normal != null) return normal.Id;
+
+            var custom = AssetDatabase.LoadAssetAtPath<ModLandscapeDefinition>(settings.DefinitionPath(WaterKind.Custom));
+            if (custom != null && custom.Id.EndsWith(CustomWaterSuffix))
+                return custom.Id.Substring(0, custom.Id.Length - CustomWaterSuffix.Length);
+
+            return Slug(settings.DisplayName) + "-" + manifest.Id.Substring(0, 8);
+        }
+
+        /// <summary>Lower-case letters, digits and single dashes: safe as a landscape id and as a file name.</summary>
+        public static string Slug(string name)
+        {
+            var slug = new StringBuilder();
+            foreach (char c in name.ToLowerInvariant())
+            {
+                if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) slug.Append(c);
+                else if (slug.Length > 0 && slug[slug.Length - 1] != '-') slug.Append('-');
+            }
+            string result = slug.ToString().TrimEnd('-');
+            return result.Length > 0 ? result : "landscape";
         }
 
         /// <summary>
@@ -113,6 +143,7 @@ namespace Dystopographika
         {
             var manifest = AssetDatabase.LoadAssetAtPath<ModContentManifest>(folder + ManifestFile);
             if (manifest == null) throw new InvalidOperationException($"There is no mod in {folder}. Make the landscape first.");
+            if (string.IsNullOrWhiteSpace(manifest.Name)) throw new InvalidOperationException($"The mod in {folder} has no name.");
 
             ConfigureAddressables(manifest);
             AssetDatabase.SaveAssets();
@@ -120,6 +151,12 @@ namespace Dystopographika
             // Checked here first so the ModKit's own "compile anyway?" dialog never opens.
             if (manifest.PreCompileValidate(manifest) == PreCompileResults.Error)
                 throw new InvalidOperationException("The ModKit found errors in the mod. They are listed in the Console.");
+
+            // What an earlier compile left goes first. The ModKit asks before it overwrites
+            // that, unless its author config says not to, and a compile that stopped there
+            // would leave the old mod looking like this one's result.
+            string compiled = ModKitPathHelper.GetModCompileLocation(manifest.Name);
+            if (Directory.Exists(compiled)) Directory.Delete(compiled, true);
 
             keptLoaded = manifest;
             try
@@ -131,7 +168,6 @@ namespace Dystopographika
                 keptLoaded = null;
             }
 
-            string compiled = ModKitPathHelper.GetModCompileLocation(manifest.Name);
             bool hasManifest = File.Exists(Path.Combine(compiled, ModKitConsts.ModManifestFileName));
             if (!hasManifest || Directory.GetFiles(compiled, "*.bundle", SearchOption.AllDirectories).Length == 0)
                 throw new InvalidOperationException("The ModKit did not produce a compiled mod. The Console says why.");
@@ -184,25 +220,15 @@ namespace Dystopographika
         }
 
         /// <summary>The asset at a path, or a new object that is not a file yet.</summary>
-        static T LoadOrNew<T>(string path, out bool isNew) where T : ScriptableObject
+        static T LoadOrNew<T>(string path) where T : ScriptableObject
         {
             var asset = AssetDatabase.LoadAssetAtPath<T>(path);
-            isNew = asset == null;
-            return isNew ? ScriptableObject.CreateInstance<T>() : asset;
+            return asset != null ? asset : ScriptableObject.CreateInstance<T>();
         }
 
-        /// <summary>Writes an object to its file at once: a new file for a new object, the same file otherwise.</summary>
-        static void Store(UnityEngine.Object asset, string path, bool isNew)
-        {
-            if (isNew)
-            {
-                AssetDatabase.CreateAsset(asset, path);
-            }
-            else
-            {
-                EditorUtility.SetDirty(asset);
-                AssetDatabase.SaveAssetIfDirty(asset);
-            }
-        }
+        /// <summary>One of a ModKit object's private fields, by the name it has in the asset file.</summary>
+        static SerializedProperty Field(SerializedObject fields, string name) =>
+            fields.FindProperty(name) ?? throw new InvalidOperationException(
+                $"The ModKit's {fields.targetObject.GetType().Name} has no field named \"{name}\". This tool was written for ModKit 1.2.2; a newer one may have renamed it.");
     }
 }

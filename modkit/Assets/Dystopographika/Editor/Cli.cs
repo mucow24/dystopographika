@@ -1,11 +1,8 @@
 using System;
 using System.Globalization;
 using System.IO;
-using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 
 namespace Dystopographika
 {
@@ -13,7 +10,10 @@ namespace Dystopographika
     /// Entry points for headless runs, for example:
     /// pwsh tools/dev.ps1 run Dystopographika.Cli.Make preset=C:\maps\preset.json
     /// Arguments are name=value pairs. A preset is the settings file the window saves
-    /// with each mod, in [mod folder]/Dystopographika~/preset.json.
+    /// with each mod, in [mod folder]/Dystopographika~/preset.json. A relative path is
+    /// taken from the Unity project's folder.
+    ///
+    /// These are thin wrappers for use while developing, and no test runs them.
     /// </summary>
     public static class Cli
     {
@@ -26,7 +26,7 @@ namespace Dystopographika
         /// <summary>Makes the landscape a preset describes. Arguments: preset.</summary>
         public static void Make()
         {
-            LandscapeSettings settings = LandscapeSettings.FromJson(File.ReadAllText(Argument("preset")));
+            LandscapeSettings settings = Preset();
 
             LandscapeBuilder.Make(settings, HeightmapFile.Load(settings.heightmapPath));
 
@@ -35,12 +35,13 @@ namespace Dystopographika
 
         /// <summary>
         /// Makes, compiles and installs the mod a preset describes. Arguments: preset, and
-        /// optionally install, a folder to copy the mod to in place of the game's Mods folder.
+        /// optionally install, a folder to use in place of the game's Mods folder. The mod
+        /// goes into a folder of its own name inside it.
         /// </summary>
         public static void CompileAndInstall()
         {
-            LandscapeSettings settings = LandscapeSettings.FromJson(File.ReadAllText(Argument("preset")));
-            string installFolder = Argument("install", ModKitBridge.InstallFolder(settings.modName));
+            LandscapeSettings settings = Preset();
+            string installFolder = Path.Combine(Argument("install", ModKitBridge.ModsFolder), settings.modName);
 
             LandscapeBuilder.CompileAndInstall(settings, HeightmapFile.Load(settings.heightmapPath), installFolder);
 
@@ -50,17 +51,16 @@ namespace Dystopographika
         /// <summary>Writes the window's preview of a preset to a PNG file. Arguments: preset, out.</summary>
         public static void RenderPreview()
         {
-            LandscapeSettings asEntered = LandscapeSettings.FromJson(File.ReadAllText(Argument("preset")));
-            Heightmap source = HeightmapFile.Load(asEntered.heightmapPath).Normalized();
-            LandscapeSettings settings = asEntered.For(source);
-            Heightmap unfilled = LandscapeBuilder.PreviewMap(source, settings.smoothing, 512);
+            LandscapeSettings settings = Preset();
+            Heightmap source = LandscapeBuilder.Marked(HeightmapFile.Load(settings.heightmapPath).Normalized(), settings);
+            Heightmap unfilled = LandscapeBuilder.PreviewMap(source, settings.smoothing, Preview.MaxSize);
             Heightmap map = LandscapeBuilder.WithoutSpecks(unfilled, source.Width, settings);
 
             var picture = new Texture2D(map.Width, map.Height, TextureFormat.RGBA32, false);
-            picture.SetPixels32(Preview.Paint(map, settings.PaintedWater, settings.planeStart, settings.planeEnd, unfilled, settings.BuildableFrom));
+            picture.SetPixels32(Preview.Paint(map, settings.Waterline, settings.planeStart, settings.planeEnd, unfilled, settings.BuildableFrom));
             File.WriteAllBytes(Argument("out"), picture.EncodeToPNG());
 
-            float onPlane = Preview.PlaneFraction(map, settings.planeStart, settings.planeEnd, settings.buildAreaShare);
+            float onPlane = Preview.PlaneFraction(map, settings.planeStart, settings.planeEnd, settings.BuildAreaFraction);
             Debug.Log($"[Dystopographika] Wrote the preview. The city plane covers {onPlane:P0} of the {settings.mapSize}% build area.");
         }
 
@@ -135,6 +135,12 @@ namespace Dystopographika
             TerrainData data = terrain.terrainData;
             Debug.Log($"[Dystopographika] Rendered {path}. Terrain size {data.size}, resolution {data.heightmapResolution}, "
                 + $"corner at {terrain.transform.position}, bounds {data.bounds.size}.");
+        }
+
+        static LandscapeSettings Preset()
+        {
+            string path = Argument("preset");
+            return LandscapeSettings.Read(path) ?? throw new ArgumentException($"There is no preset at {path}, or it cannot be read.");
         }
 
         static string Argument(string name, string fallback = null)

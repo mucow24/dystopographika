@@ -72,7 +72,7 @@ verdict if there is one, and the URL of the comment you posted.
    sketch goes into your review comment.
 3. Now read the rest of the description and the diff
    (`gh pr diff <number>`), and the full files around each change. Read
-   `CLAUDE.md`, and the parts of `docs/pipeline.md` the change touches or
+   `CLAUDE.md`, and the parts of `docs/design.md` the change touches or
    should touch.
 4. Review against the topics below.
 5. Run the tests yourself. This is required: there is no CI, and you do not
@@ -191,8 +191,8 @@ a practical one clearly exists, and say which test you mean.
 deleted or moved file takes its `.meta` with it. No stray `.meta` without
 its file.
 
-**Documentation** (blocking). Are comments, `CLAUDE.md` and
-`docs/pipeline.md` still true after this change? A new `Cli` entry point or
+**Documentation** (blocking). Are comments, `CLAUDE.md`, `README.md` and
+`docs/design.md` still true after this change? A new `Cli` entry point or
 `dev.ps1` usage belongs in `CLAUDE.md`.
 
 **Performance** (blocking if you expect a significant regression). Think

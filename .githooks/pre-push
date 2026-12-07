@@ -1,4 +1,17 @@
 #!/bin/sh
 # Runs the edit-mode tests before every push. If they fail, or cannot run, the push
 # is stopped. Turn it on once per clone: git config core.hooksPath .githooks
+
+# The tests run on the files in this folder, not on the commits being pushed. With
+# changes here that are not committed, they would vouch for something else: a new
+# file that was never added passes here and is missing from the push.
+changes=$(git status --porcelain)
+if [ -n "$changes" ]; then
+    echo "Push stopped: there are changes here that are not committed." >&2
+    echo "The tests run on the files in this folder, so with these in the way they" >&2
+    echo "would not test what is pushed. Commit them or set them aside, then push again." >&2
+    echo "$changes" >&2
+    exit 1
+fi
+
 exec pwsh -NoProfile -File "$(git rev-parse --show-toplevel)/tools/dev.ps1" test

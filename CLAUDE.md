@@ -1,7 +1,8 @@
 # Dystopographika
 
 A Unity Editor package that turns a greyscale heightmap into a landscape mod for the
-game Dystopika. Design and reference notes: `docs/pipeline.md`.
+game Dystopika. How to use it: `README.md`. How it works and why: `docs/design.md`.
+What is known about the game and its ModKit: `docs/dystopika-notes.md`.
 
 ## Development rules
 
@@ -22,7 +23,9 @@ game Dystopika. Design and reference notes: `docs/pipeline.md`.
   `Editor/` is the tool, `Tests/Editor/` holds its edit-mode tests.
 - Unity writes a `.meta` file next to every file and folder. Commit each one with
   the file it belongs to.
-- `tools/dev.ps1` runs headless Unity. `docs/pipeline.md` is the design.
+- `tools/dev.ps1` runs headless Unity.
+- `docs/design.md` is the design. `docs/dystopika-notes.md` holds the facts about
+  the game and the ModKit that the design rests on, with their sources.
 
 ## Commands
 
@@ -41,9 +44,12 @@ Unity allows one instance per project, so both fail while the Unity editor has
 There is no hosted CI, because the tests need the ModKit and it cannot be
 redistributed. Instead `.githooks/pre-push` runs the tests before every push and
 stops the push if they fail or cannot run (no Unity project in this checkout, or the
-editor has it open). Never push with `--no-verify`.
+editor has it open). It also stops a push while anything here is uncommitted, since
+the tests run on the files in the folder and not on the commits being pushed. Never
+push with `--no-verify`.
 
-Arguments to `run` are `name=value` pairs; `Cli.cs` lists the entry points. The tests
+Arguments to `run` are `name=value` pairs, and a relative path in one is taken from
+`modkit/`; `Cli.cs` lists the entry points. The tests
 build and compile real mods named `Dystopographika Test ...` under `modkit/Assets/`
 and delete them afterwards. Installing is only ever tested against a temporary
 folder: never point a test at the game's Mods folder.

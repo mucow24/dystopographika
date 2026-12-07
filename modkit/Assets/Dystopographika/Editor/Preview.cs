@@ -5,8 +5,10 @@ namespace Dystopographika
     /// <summary>The picture of the heightmap shown in the window.</summary>
     public static class Preview
     {
-        static readonly Color WaterTint = new Color(0.10f, 0.35f, 0.85f);
-        static readonly Color PlaneTint = new Color(0.15f, 0.75f, 0.25f);
+        /// <summary>The most pixels across that the window's preview has.</summary>
+        public const int MaxSize = 512;
+
+        static readonly Color WaterTint = PaintedMap.WaterColour, PlaneTint = PaintedMap.PlaneColour;
         static readonly Color FilledTint = new Color(0.85f, 1f, 0.35f);
         static readonly Color OffLimitsTint = new Color(0.9f, 0.15f, 0.1f);
 

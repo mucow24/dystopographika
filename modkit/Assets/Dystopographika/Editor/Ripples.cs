@@ -20,17 +20,11 @@ namespace Dystopographika
         /// <summary>How far the surface leans from level on average, as a slope.</summary>
         const float TypicalLean = 0.3f;
 
-        /// <summary>The height of the water at a point. One tile runs from 0 to 1 in u and in v.</summary>
-        public static float Height(float u, float v)
-        {
-            float height = 0f;
-            foreach (var wave in Waves) height += wave.height * Mathf.Sin(2 * Mathf.PI * (wave.u * u + wave.v * v) + wave.phase);
-            return height;
-        }
-
         /// <summary>
         /// The pattern as a normal map: each pixel holds the direction the surface faces
-        /// there, the usual way, with 128 for zero and blue pointing up.
+        /// there, the usual way, with 128 for zero and blue pointing up. The surface's
+        /// height is the sum of each wave's height x sin(2π(u·x + v·y) + phase), with x
+        /// and y running from 0 to 1 across the tile; the map holds its slopes.
         /// </summary>
         public static Color32[] NormalMap(int size)
         {

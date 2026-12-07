@@ -47,18 +47,17 @@ namespace Dystopographika.Tests
             Assert.AreEqual(new[] { 0f, 0f }, map.Values);
         }
 
-        // A painted map's values stand for water, plane and heights at fixed levels.
-        // Stretching them would move everything to another level.
+        // A painted map was exported already stretched. The grey under a mark may be
+        // anything, and stretching by it would move everything else.
         [Test]
         public void Normalized_PaintedMap_IsLeftAsItIs()
         {
-            var painted = new Heightmap(3, 1, new[] { 0.2f, 0.5f, 0.8f }, painted: true, paintedWater: true);
+            var painted = new Heightmap(3, 1, new[] { 0.2f, 0.5f, 0.8f }, new[] { Mark.Water, Mark.None, Mark.Plane });
 
             Heightmap map = painted.Normalized();
 
             Assert.AreEqual(new[] { 0.2f, 0.5f, 0.8f }, map.Values);
-            Assert.IsTrue(map.IsPainted);
-            Assert.IsTrue(map.HasPaintedWater);
+            Assert.AreEqual(new[] { Mark.Water, Mark.None, Mark.Plane }, map.Marks);
         }
     }
 }

@@ -15,10 +15,8 @@ namespace Dystopographika
     /// elevation data the sea is only just lower than the land beside it, so a surface
     /// placed by the cursor alone ends up a hair below the city and looks like ground.
     ///
-    /// The bed is flat and deep for the game's sake. Dystopika marks ground that is a
-    /// little below the city with red crosses, as land that cannot be built on, and a
-    /// bed that followed the heightmap got them wherever the water was shallow. The
-    /// water is opaque, so the bed's shape is never seen.
+    /// The bed is flat. The water is opaque, so its shape would never be seen.
+    /// LandscapeSettings says how deep the water and the bed lie, and why.
     /// </summary>
     public sealed class HeightCurve
     {
@@ -31,6 +29,7 @@ namespace Dystopographika
             this.planeStart = planeStart;
             this.planeEnd = planeEnd;
             this.waterDepth = waterDepth;
+            PeakHeight = peakHeight;
             above = new Side(1f - planeEnd, peakHeight, knee);
 
             if (waterDepth > 0f)
@@ -48,6 +47,9 @@ namespace Dystopographika
         }
 
         public bool HasWater => waterDepth > 0f;
+
+        /// <summary>How far above the city plane the highest ground stands.</summary>
+        public float PeakHeight { get; }
 
         /// <summary>The value below which the map is under water.</summary>
         public float Water => water;

@@ -21,15 +21,17 @@ namespace Dystopographika
         public const int Steps = 32766;
 
         /// <summary>
-        /// Runs a normalized heightmap through the curve. The city plane is put on a whole
-        /// step and the terrain is shifted to match, so the plane sits on world y = 0
-        /// exactly and not just to the nearest step. On a map with water the shore is
-        /// made a slope (see Shore), unless smooth shores are switched off.
+        /// Runs a normalized heightmap through the curve. The terrain is as tall as the
+        /// curve reaches, from its lowest depth to its peak, and never under one unit.
+        /// The city plane is put on a whole step and the terrain is shifted to match,
+        /// so the plane sits on world y = 0 exactly and not just to the nearest step.
+        /// On a map with water the shore is made a slope (see Shore), unless smooth
+        /// shores are switched off.
         /// </summary>
-        public static TerrainShape Build(Heightmap normalized, HeightCurve curve, float peakHeight, float lowestDepth, bool smoothShore = true)
+        public static TerrainShape Build(Heightmap normalized, HeightCurve curve, bool smoothShore = true)
         {
-            float sizeY = Mathf.Max(peakHeight + lowestDepth, 1f);
-            float plane = Mathf.Round(lowestDepth / sizeY * Steps) / Steps;
+            float sizeY = Mathf.Max(curve.PeakHeight + curve.LowestDepth, 1f);
+            float plane = Mathf.Round(curve.LowestDepth / sizeY * Steps) / Steps;
 
             int width = normalized.Width, height = normalized.Height;
             // The curve drops from the water's level to the bed in one step, which would

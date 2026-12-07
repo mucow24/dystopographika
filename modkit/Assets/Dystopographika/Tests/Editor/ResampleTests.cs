@@ -43,6 +43,33 @@ namespace Dystopographika.Tests
             Assert.AreEqual(0.4f, result[2, 2], 1e-6f);
         }
 
+        // One bright pixel on a map shrunk to under a third of its size.
+        [Test]
+        public void ToSize_ShrinkingALot_CountsEveryPixel()
+        {
+            var values = new float[16 * 16];
+            values[5 * 16 + 6] = 1f;
+            var map = new Heightmap(16, 16, values);
+            Assert.AreEqual(0f, Resample.Bilinear(map, 5).Max, "interpolating alone steps over it");
+
+            Heightmap result = Resample.ToSize(map, 5);
+
+            Assert.AreEqual(5, result.Width);
+            Assert.AreEqual(5, result.Height);
+            Assert.Greater(result.Max, 0f);
+        }
+
+        [Test]
+        public void ToSize_UnderTwiceTheSize_OnlyInterpolates()
+        {
+            var values = new float[25];
+            for (int i = 0; i < values.Length; i++) values[i] = i / 24f;
+            var map = new Heightmap(5, 5, values);
+
+            Assert.AreEqual(Resample.Bilinear(map, 4).Values, Resample.ToSize(map, 4).Values);
+            Assert.AreEqual(Resample.Bilinear(map, 9).Values, Resample.ToSize(map, 9).Values);
+        }
+
         [Test]
         public void Shrink_AveragesEachBlock()
         {

@@ -8,12 +8,11 @@ namespace Dystopographika
     /// </summary>
     public sealed class Heightmap
     {
-        public Heightmap(int width, int height, float[] values, bool painted = false, bool paintedWater = false)
+        public Heightmap(int width, int height, float[] values, Mark[] marks = null)
         {
-            IsPainted = painted;
-            HasPaintedWater = painted && paintedWater;
-            if (values.Length != width * height)
+            if (values.Length != width * height || (marks != null && marks.Length != values.Length))
                 throw new ArgumentException($"A {width} x {height} heightmap needs {width * height} values, not {values.Length}.");
+            Marks = marks;
             Width = width;
             Height = height;
             Values = values;
@@ -34,19 +33,19 @@ namespace Dystopographika
         public float Max { get; }
 
         /// <summary>
-        /// Whether the map was read from a painted picture (see PaintedMap). Its values
-        /// then stand for water, plane and heights at fixed levels, not for heights alone.
+        /// On a map read from a painted picture (see PaintedMap), what each pixel is
+        /// marked as: city plane, water, or nothing. Null on any other map.
         /// </summary>
-        public bool IsPainted { get; }
+        public Mark[] Marks { get; }
 
-        /// <summary>Whether anything on a painted map is painted as water.</summary>
-        public bool HasPaintedWater { get; }
+        public bool IsPainted => Marks != null;
 
         public float this[int x, int y] => Values[y * Width + x];
 
         /// <summary>
         /// The same map stretched so its lowest point is 0 and its highest is 1. A painted
-        /// map is left as it is: stretching it would move its fixed levels.
+        /// map is left as it is. It was exported already stretched, and the grey under a
+        /// mark, which may be anything, must not decide where everything else lands.
         /// </summary>
         public Heightmap Normalized()
         {

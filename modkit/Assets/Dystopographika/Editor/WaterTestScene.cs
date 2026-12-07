@@ -1,6 +1,4 @@
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -16,6 +14,9 @@ namespace Dystopographika
     /// is the camera to move about with. Saving the shader redraws it, and making the
     /// landscape again updates it, because the landscape in the scene is still the
     /// mod's prefab. Cli.RenderLandscape photographs a scene made of the same parts.
+    ///
+    /// The scene is never saved, and compiling a mod closes it: Unity's bundle build
+    /// drops scenes that have no file. The menu item opens it again.
     /// </summary>
     public static class WaterTestScene
     {
@@ -61,11 +62,11 @@ namespace Dystopographika
             AddGlow();
             Vector3 towers = StandTowers(landscape);
             AddCamera(towers, distance: 17f, height: 4.5f);
-            KeepAPictureOfTheScene();
+            SessionState.SetInt(OpenScene, SceneManager.GetActiveScene().handle);
             return towers;
         }
 
-        public static string PrefabPath(string mod, WaterKind kind) => $"Assets/{mod}/Landscape{LandscapeSettings.FileSuffix(kind)}.prefab";
+        public static string PrefabPath(string mod, WaterKind kind) => new LandscapeSettings { modName = mod }.PrefabPath(kind);
 
         /// <summary>A mod's made landscape with the given water.</summary>
         public static GameObject Prefab(string mod, WaterKind kind)
@@ -140,47 +141,39 @@ namespace Dystopographika
 
         // The Scene view's camera is not ours to configure. It keeps a picture of the
         // scene's colours only if the project's render settings say so, and the ModKit's
-        // do not, so the water would mirror nothing there. The setting is switched on
-        // in memory, never saved, and switched off again when the scene is left.
-        const string SwitchedOn = "Dystopographika.WaterTestScene.SwitchedOnTheOpaqueTexture";
-
-        // What keeps it from being saved: while the setting is on, Unity is told to
-        // leave the settings' file out of whatever it saves. The switch does not mark the
-        // settings as changed, so alone it would not be written. But URP marks them
-        // as changed whenever a mod is compiled, and the next save, which making a
-        // landscape and closing the editor both do, would then write the switch too.
-        // Once the scene is left the file is saved as usual.
-        class KeepTheSwitchOutOfTheFile : UnityEditor.AssetModificationProcessor
+        // do not, so the water would mirror nothing there. Those settings are the
+        // ModKit's and are left alone. A render pass may ask for the picture, though,
+        // and URP then keeps one for the camera that the pass is drawn with. So a pass
+        // that does nothing but ask is added to the drawing of each Scene view, the way
+        // URP's manual describes ("Inject a render pass via scripting"), for as long as
+        // the test scene is the one that is open.
+        class AsksForAPictureOfTheScene : ScriptableRenderPass
         {
-            static string[] OnWillSaveAssets(string[] paths)
+            public AsksForAPictureOfTheScene()
             {
-                if (!SessionState.GetBool(SwitchedOn, false)) return paths;
-                string settings = AssetDatabase.GetAssetPath(UniversalRenderPipeline.asset);
-                return paths.Where(path => path != settings).ToArray();
+                renderPassEvent = RenderPassEvent.BeforeRenderingTransparents;
+                ConfigureInput(ScriptableRenderPassInput.Color);
             }
+
+            public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData) { }
         }
 
-        static void KeepAPictureOfTheScene()
-        {
-            UniversalRenderPipelineAsset pipeline = UniversalRenderPipeline.asset;
-            if (pipeline == null || pipeline.supportsCameraOpaqueTexture) return;
-            pipeline.supportsCameraOpaqueTexture = true;
-            SessionState.SetBool(SwitchedOn, true);
-            EditorSceneManager.activeSceneChangedInEditMode += Leave;
-        }
+        static readonly ScriptableRenderPass AsksForThePicture = new AsksForAPictureOfTheScene();
+
+        // Which scene is the test scene: its handle, which Unity keeps for as long as
+        // the editor is open, through the reloads of the scripts that forget the rest.
+        const string OpenScene = "Dystopographika.WaterTestScene.OpenScene";
 
         // Unity forgets who was listening whenever it reloads the scripts.
         [InitializeOnLoadMethod]
-        static void ListenAgain()
-        {
-            if (SessionState.GetBool(SwitchedOn, false)) EditorSceneManager.activeSceneChangedInEditMode += Leave;
-        }
+        static void Listen() => RenderPipelineManager.beginCameraRendering += KeepAPictureOfTheScene;
 
-        static void Leave(Scene from, Scene to)
+        static void KeepAPictureOfTheScene(ScriptableRenderContext context, Camera camera)
         {
-            EditorSceneManager.activeSceneChangedInEditMode -= Leave;
-            SessionState.EraseBool(SwitchedOn);
-            if (UniversalRenderPipeline.asset != null) UniversalRenderPipeline.asset.supportsCameraOpaqueTexture = false;
+            if (camera.cameraType != CameraType.SceneView || UniversalRenderPipeline.asset == null) return;
+            if (SceneManager.GetActiveScene().handle != SessionState.GetInt(OpenScene, 0)) return;
+            // URP draws a Scene view with the project's own renderer.
+            UniversalRenderPipeline.asset.scriptableRenderer.EnqueuePass(AsksForThePicture);
         }
 
         // The coast is looked for on a grid of cells this many units wide.
@@ -253,31 +246,15 @@ namespace Dystopographika
             TerrainData data = terrain.terrainData;
             Vector3 corner = terrain.transform.position;
             int cells = Mathf.FloorToInt(data.size.x / Cell);
-            var heights = new float[cells, cells];
-            // The city plane is the commonest height of the land.
-            var counts = new Dictionary<int, int>();
-            int level = 0, most = 0;
-            for (int z = 0; z < cells; z++)
-            {
-                for (int x = 0; x < cells; x++)
-                {
-                    float height = corner.y + data.GetInterpolatedHeight((x + 0.5f) * Cell / data.size.x, (z + 0.5f) * Cell / data.size.z);
-                    heights[x, z] = height;
-                    if (height < sheet.position.y) continue;
-                    int step = Mathf.RoundToInt(height * 100f);
-                    int count = counts[step] = counts.TryGetValue(step, out int soFar) ? soFar + 1 : 1;
-                    if (count <= most) continue;
-                    most = count;
-                    level = step;
-                }
-            }
             bool[,] plane = new bool[cells, cells], water = new bool[cells, cells];
             for (int z = 0; z < cells; z++)
             {
                 for (int x = 0; x < cells; x++)
                 {
-                    water[x, z] = heights[x, z] < sheet.position.y;
-                    plane[x, z] = !water[x, z] && Mathf.Abs(heights[x, z] - level / 100f) < 0.01f;
+                    float height = corner.y + data.GetInterpolatedHeight((x + 0.5f) * Cell / data.size.x, (z + 0.5f) * Cell / data.size.z);
+                    water[x, z] = height < sheet.position.y;
+                    // On a map with water the city plane is drawn at Night City's level.
+                    plane[x, z] = Mathf.Abs(height - LandscapeSettings.NightCityGround) < 0.01f;
                 }
             }
             Vector2Int? coast = LargestCoast(plane, water);
