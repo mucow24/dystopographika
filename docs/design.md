@@ -217,7 +217,8 @@ would come out about √2 more blurred than the heightmap gives, and more with
 every export. So when a painted map is chosen with Browse, the window sets
 Smoothing to 0 and says so (`LandscapeSettings.SmoothingOffForPaintedMap`), and
 a second test checks the round trip from a smoothing of 1. Only choosing does
-this. Afterwards the slider is the user's: turned up, it softens the edges of
+this, and only choosing another file: picking the file already chosen changes
+nothing. Afterwards the slider is the user's: turned up, it softens the edges of
 marks painted by hand, and blurs the hills a second time with them. The command
 line and presets written by hand smooth by whatever they say.
 
