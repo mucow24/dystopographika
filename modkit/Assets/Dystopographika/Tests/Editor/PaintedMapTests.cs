@@ -121,7 +121,6 @@ namespace Dystopographika.Tests
             Assert.AreEqual(
                 new[] { Mark.Water, Mark.Water, Mark.None, Mark.None, Mark.None, Mark.Plane, Mark.Plane, Mark.Plane, Mark.None, Mark.None, Mark.None },
                 read.Marks);
-            Assert.IsFalse(read.LooksLegacy);
         }
 
         // A speck filled into the plane is marked as plane, and keeps the height it had.
@@ -188,45 +187,6 @@ namespace Dystopographika.Tests
             HeightCurve curve = settings.Curve();
             for (int i = 0; i < map.Values.Length; i++)
                 Assert.AreEqual(curve.Evaluate(map.Values[i]), curve.Evaluate(read.Values[i]), 1e-3f, $"pixel {i}, value {map.Values[i]}");
-        }
-
-        // The pictures of before: flat blue and green, and grey from black at the
-        // waterline through mid-grey at the plane to white at the peak.
-        [Test]
-        public void Read_FlatBlueAndGreen_LooksLikeAPaintedMapOfTheOldKind()
-        {
-            Assert.IsTrue(Read(0.1f, 0.35f, 0.85f, 0.15f, 0.75f, 0.25f, 0.5f, 0.5f, 0.5f).LooksLegacy);
-            Assert.IsFalse(Read(0f, 0f, 1f, 0.3f, 1f, 0.3f, 0.5f, 0.5f, 0.5f).LooksLegacy, "other blues and greens were never this tool's");
-        }
-
-        [Test]
-        public void ReadLegacy_PutsWaterPlaneAndHeightsAtTheFixedLevels()
-        {
-            float[] red = { 0.1f, 0.15f, 1f, 0.75f, 0.25f, 0f, 0.5f }, green = { 0.35f, 0.75f, 1f, 0.75f, 0.25f, 0f, 0.5f }, blue = { 0.85f, 0.25f, 1f, 0.75f, 0.25f, 0f, 0.5f };
-
-            Heightmap map = PaintedMap.ReadLegacy(7, 1, red, green, blue, out bool anyWater);
-
-            Assert.IsTrue(anyWater);
-            Assert.IsFalse(map.IsPainted, "plain values, for the fixed cursors to divide");
-            Assert.Less(map.Values[0], PaintedMap.LegacyWater, "blue");
-            Assert.That(map.Values[1], Is.InRange(PaintedMap.LegacyPlaneStart, PaintedMap.LegacyPlaneEnd), "green");
-            Assert.AreEqual(1f, map.Values[2], "white is the peak");
-            Assert.AreEqual((PaintedMap.LegacyPlaneEnd + 1f) / 2, map.Values[3], 1e-5f, "light grey is halfway up");
-            Assert.AreEqual((PaintedMap.LegacyWater + PaintedMap.LegacyPlaneStart) / 2, map.Values[4], 1e-3f, "dark grey is halfway down the shore");
-            Assert.Greater(map.Values[5], PaintedMap.LegacyWater, "black is just on the dry side of the waterline");
-            Assert.AreEqual(PaintedMap.LegacyPlaneEnd, map.Values[6], 1e-6f, "mid-grey is level with the plane");
-        }
-
-        [Test]
-        public void ReadLegacy_WithNothingBlue_IsADryMapAndBlackIsItsLowestPoint()
-        {
-            float[] red = { 0.15f, 0f, 0.25f }, green = { 0.75f, 0f, 0.25f }, blue = { 0.25f, 0f, 0.25f };
-
-            Heightmap map = PaintedMap.ReadLegacy(3, 1, red, green, blue, out bool anyWater);
-
-            Assert.IsFalse(anyWater);
-            Assert.AreEqual(0f, map.Values[1]);
-            Assert.AreEqual(PaintedMap.LegacyPlaneStart / 2, map.Values[2], 1e-5f);
         }
     }
 }

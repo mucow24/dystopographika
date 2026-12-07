@@ -69,7 +69,7 @@ itself, and not only in the editor.
 │ Blue is under water and green is the city plane. Drag the three      │
 │ cursors on the bar. Water covers 31% of the map.                     │
 │ The yellow square is the 400% build area. The plane covers 67% of it.│
-│ [ Export as a painted map ]  [ Convert an old painted map ]          │
+│ [ Export as a painted map ]                                          │
 │ Buildable area                                                       │
 │   Map size [400% ▾]   Build area (% of map) [100]                    │
 │   [ ] Limit build area to terrain                                    │
@@ -231,22 +231,11 @@ colours and grey was measured from the city plane: black at the waterline,
 mid-grey at the plane, white at the peak. Such a picture was read with the
 cursors fixed at 0.2, 0.4 and 0.6, whatever the window's stood at. That made the
 knee of §4.5, a fixed slice of the value range, cover a different share of each
-slope after a round trip, and it hid the cursors from the user. Read as a
-painted map of the new kind, an old picture comes out wrong, so:
-
-- `PaintedMap.Read` notes when at least half of the tinted pixels are exactly
-  the two flat colours (`Heightmap.LooksLegacy`), and the window then says what
-  to do;
-- "Convert an old painted map" (`LandscapeBuilder.ImportLegacyPaintedMap`) reads
-  the picture the old way, writes it anew as a painted map of the new kind,
-  chooses the new file, and sets the cursors to 0.2, 0.4 and 0.6 and the Water
-  switch to whether anything was blue. Made from there, the landscape is the one
-  the old file gave.
-
-Mods that were already made are not affected: a mod holds finished terrain, not
-the picture. The old reader (`PaintedMap.ReadLegacy`), the conversion and the
-hint exist only for this and can be deleted together when no such pictures are
-left.
+slope after a round trip, and it hid the cursors from the user. Those pictures
+are no longer read as they were painted, and there is no converter: the tool is
+young enough that exporting again from the heightmap is the answer. Mods that
+were already made are not affected, since a mod holds finished terrain and not
+the picture.
 
 ### 4.3 Resampling, smoothing and specks
 
@@ -822,7 +811,6 @@ tests are Unity edit-mode tests, run headlessly by `pwsh tools/dev.ps1 test`.
 | Levels on a map with water | plane +0.18, water +0.118, sea bed −0.08 | `LandscapeSettings.NightCity…` |
 | Nearest the off-limits floor comes to city level | 0.05 units (10 m) | `LandscapeSettings.LeastFloorDepth` |
 | Painted map tint | half the mark's colour, half the grey under it; a channel leading by 0.1 is a mark | `PaintedMap` |
-| Old painted map levels | water 0.2, plane 0.4 to 0.6 | `PaintedMap` (conversion only) |
 | Preview size | at most 512 pixels | `Preview.MaxSize` |
 | Thumbnail | 1024 × 512 | `Preview` |
 | Terrain resolution | 33 to 4097, nearest to the picture | `Resample.TerrainResolution` |
