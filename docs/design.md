@@ -210,8 +210,19 @@ downstream knows the difference. Three things about that step:
 
 Exported and made again untouched, a map gives the same terrain at any Edge
 softness, which a test checks: the greys are the heightmap's own values and the
-cursors stay where they were. With smoothing on, the map is smoothed a second
-time. The picture should stay 16-bit: in 8 bits a tinted pixel holds its height
+cursors stay where they were.
+
+**Smoothing.** The export is already smoothed. Smoothed again as it is made, it
+would come out about √2 more blurred than the heightmap gives, and more with
+every export. So when a painted map is chosen with Browse, the window sets
+Smoothing to 0 and says so (`LandscapeSettings.SmoothingOffForPaintedMap`), and
+a second test checks the round trip from a smoothing of 1. Only choosing does
+this, and only choosing another file: picking the file already chosen changes
+nothing. Afterwards the slider is the user's: turned up, it softens the edges of
+marks painted by hand, and blurs the hills a second time with them. The command
+line and presets written by hand smooth by whatever they say.
+
+The picture should stay 16-bit: in 8 bits a tinted pixel holds its height
 in 128 steps and the whole map in 256, which terraces flat land (§4.1). The
 window reads the file again whenever it is saved, so painting and looking can
 alternate.

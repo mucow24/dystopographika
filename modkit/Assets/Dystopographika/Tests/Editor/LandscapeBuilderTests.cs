@@ -940,6 +940,42 @@ namespace Dystopographika.Tests
             }
         }
 
+        // The export is already smoothed. Choosing it as the heightmap switches smoothing
+        // off, so it is not smoothed a second time and the hills keep their shape. A
+        // ridge shows that: smoothing leaves an even slope as it is and flattens a ridge.
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ExportPaintedMap_ChosenAndMadeWithSmoothingOn_GivesTheSameTerrain(bool water)
+        {
+            LandscapeSettings settings = Settings();
+            settings.waterPlane = water;
+            settings.smoothing = 1f;
+            Heightmap ridged = Ramp();
+            for (int y = 0; y < 33; y++) ridged.Values[y * 33 + 26] += 0.1f;
+            string prefab = water ? Custom : Plain;
+            string file = Path.Combine(Path.GetTempPath(), "Dystopographika Test Painted.png");
+            try
+            {
+                LandscapeBuilder.Make(settings, ridged);
+                var terrain = Load<GameObject>(prefab).GetComponentInChildren<Terrain>();
+                var expected = new float[33];
+                for (int x = 0; x < 33; x++) expected[x] = terrain.transform.localPosition.y + terrain.terrainData.GetHeight(x, 16);
+
+                LandscapeBuilder.ExportPaintedMap(settings, ridged, file);
+                Heightmap painted = HeightmapFile.Load(file);
+                settings.SmoothingOffForPaintedMap(painted);
+                LandscapeBuilder.Make(settings, painted);
+
+                terrain = Load<GameObject>(prefab).GetComponentInChildren<Terrain>();
+                for (int x = 0; x < 33; x++)
+                    Assert.AreEqual(expected[x], terrain.transform.localPosition.y + terrain.terrainData.GetHeight(x, 16), 2e-3f, $"column {x}");
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
         [Test]
         public void ExportPaintedMap_ShowsTheMapAsThePreviewDoes_SmoothedAndWithSpecksFilled()
         {
