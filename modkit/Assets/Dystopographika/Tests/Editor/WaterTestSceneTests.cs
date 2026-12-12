@@ -194,16 +194,50 @@ namespace Dystopographika.Tests
             Assert.AreEqual(5, OnTheLand(offTheWater), "the towers on the land stand as before");
         }
 
+        // A dry map has no water to look at, but its heights want checking against
+        // buildings as much as any. Its terrain is black, as the game shows it, and
+        // at night nothing of its shape would be seen. So it is shown by day and
+        // painted grey, with the towers on the city plane nearest the middle.
         [Test]
-        public void Open_SaysSo_WhenTheModHasNoCustomWater()
+        public void Open_ShowsADryMapByDay_PaintedGrey_WithTheTowersOnTheCityPlane()
         {
-            MakeACoast(water: false);
+            // The plane is the northern quarter only: the middle of the map is a valley.
+            MakeACoast(water: false, landRows: 16);
 
-            var noWater = Assert.Throws<FileNotFoundException>(() => WaterTestScene.Open(ModName));
+            Vector3 towers = WaterTestScene.Open(ModName);
+
+            Terrain terrain = Object.FindObjectOfType<Terrain>();
+            GameObject landscape = terrain.transform.parent.gameObject;
+            Assert.IsNull(landscape.transform.Find("Water"));
+            Assert.AreEqual("Universal Render Pipeline/Lit", terrain.materialTemplate.shader.name, "grey, so that its shape shows");
+            Assert.Greater(Object.FindObjectOfType<Light>().intensity, 1f, "day");
+            Assert.IsNull(Object.FindObjectOfType<Volume>(), "and nothing glows by day");
+
+            Assert.AreEqual(0f, terrain.SampleHeight(towers) + terrain.transform.position.y, 0.01f, "the towers stand on the city plane");
+            Assert.That(towers.z, Is.InRange(12.5f, 16f), "the nearest of it to the middle");
+            Assert.AreEqual(5, Object.FindObjectsOfType<MeshRenderer>().Count(r => r.name == "Tower" && r.transform.position.z > towers.z));
+        }
+
+        [Test]
+        public void NearestPlane_IsTheCellOfCityPlaneNearestTheMiddle()
+        {
+            var plane = new bool[9, 9];
+            Assert.IsNull(WaterTestScene.NearestPlane(plane), "a map with no plane at all");
+
+            plane[0, 0] = true;
+            plane[6, 5] = true;
+            Assert.AreEqual(new Vector2Int(6, 5), WaterTestScene.NearestPlane(plane));
+
+            plane[4, 4] = true;
+            Assert.AreEqual(new Vector2Int(4, 4), WaterTestScene.NearestPlane(plane));
+        }
+
+        [Test]
+        public void Open_SaysSo_WhenThereIsNoMadeLandscape()
+        {
             var noMod = Assert.Throws<FileNotFoundException>(() => WaterTestScene.Open("Dystopographika Test No Such Mod"));
             var noName = Assert.Throws<FileNotFoundException>(() => WaterTestScene.Open(""));
 
-            StringAssert.Contains("custom water", noWater.Message);
             StringAssert.Contains("Dystopographika Test No Such Mod", noMod.Message);
             StringAssert.Contains("mod name", noName.Message);
         }

@@ -11,10 +11,7 @@ namespace Dystopographika.Tests
             water = 0.2f, planeStart = 0.4f, planeEnd = 0.6f, modName = "Dystopographika Test Settings",
         };
 
-        [TestCase(LandscapeSettings.Water, 0.9f, 0.4f, TestName = "MoveCursor_Water_StopsAtThePlaneStart")]
         [TestCase(LandscapeSettings.Water, -1f, 0f, TestName = "MoveCursor_Water_StopsAtTheBottom")]
-        [TestCase(LandscapeSettings.PlaneStart, 1f, 0.6f, TestName = "MoveCursor_PlaneStart_StopsAtThePlaneEnd")]
-        [TestCase(LandscapeSettings.PlaneEnd, 0f, 0.4f, TestName = "MoveCursor_PlaneEnd_StopsAtThePlaneStart")]
         [TestCase(LandscapeSettings.PlaneEnd, 5f, 1f, TestName = "MoveCursor_PlaneEnd_StopsAtTheTop")]
         [TestCase(LandscapeSettings.PlaneEnd, 0.7f, 0.7f, TestName = "MoveCursor_MovesFreelyBetweenItsNeighbours")]
         public void MoveCursor(int cursor, float to, float expected)
@@ -27,38 +24,42 @@ namespace Dystopographika.Tests
             Assert.AreEqual(expected, actual);
         }
 
-        // The water cursor used to stop the plane start from passing it. To put the plane
-        // start just above a river, the water cursor had to be shoved down out of the
-        // way first, and was then left far below the river, which came out as dry land.
-        [Test]
-        public void MoveCursor_PlaneStartDraggedBelowTheWater_TakesTheWaterWithIt()
+        // Cursors never cross, and none ever stops another: a cursor that is moved
+        // pushes whatever is in its way along with it. The water cursor used to stop
+        // dead at the plane start, with nothing to say why.
+        [TestCase(LandscapeSettings.Water, 0.5f, 0.5f, 0.5f, 0.6f, TestName = "MoveCursor_WaterRaisedPastThePlaneStart_PushesItUp")]
+        [TestCase(LandscapeSettings.Water, 0.9f, 0.9f, 0.9f, 0.9f, TestName = "MoveCursor_WaterRaisedPastThePlaneEnd_PushesBothUp")]
+        [TestCase(LandscapeSettings.PlaneStart, 0.1f, 0.1f, 0.1f, 0.6f, TestName = "MoveCursor_PlaneStartLoweredPastTheWater_PushesItDown")]
+        [TestCase(LandscapeSettings.PlaneStart, 0.8f, 0.2f, 0.8f, 0.8f, TestName = "MoveCursor_PlaneStartRaisedPastThePlaneEnd_PushesItUp")]
+        [TestCase(LandscapeSettings.PlaneEnd, 0.1f, 0.1f, 0.1f, 0.1f, TestName = "MoveCursor_PlaneEndLoweredPastTheOthers_PushesBothDown")]
+        [TestCase(LandscapeSettings.PlaneStart, 0.5f, 0.2f, 0.5f, 0.6f, TestName = "MoveCursor_PlaneStartRaised_LeavesTheWaterBelowWhereItIs")]
+        public void MoveCursor_PushesTheOthersOutOfItsWay(int cursor, float to, float water, float planeStart, float planeEnd)
         {
             LandscapeSettings settings = Settings();
 
-            settings.MoveCursor(LandscapeSettings.PlaneStart, 0.1f);
+            settings.MoveCursor(cursor, to);
 
-            Assert.AreEqual(0.1f, settings.planeStart);
-            Assert.AreEqual(0.1f, settings.water);
+            Assert.AreEqual((water, planeStart, planeEnd), (settings.water, settings.planeStart, settings.planeEnd));
         }
 
+        // Unlocked, water that happens to sit at the plane start is still its own
+        // cursor. It used to stick to the plane start without saying so.
         [Test]
-        public void MoveCursor_PlaneStartMovedUp_LeavesSeparateWaterWhereItIs()
+        public void MoveCursor_UnlockedWaterAtThePlaneStart_DoesNotFollowItUp()
         {
-            LandscapeSettings settings = Settings();
+            var settings = new LandscapeSettings { water = 0.4f, planeStart = 0.4f, planeEnd = 0.6f };
 
             settings.MoveCursor(LandscapeSettings.PlaneStart, 0.5f);
 
-            Assert.AreEqual(0.5f, settings.planeStart);
-            Assert.AreEqual(0.2f, settings.water);
+            Assert.AreEqual(0.4f, settings.water);
         }
 
-        // Water right at the plane start means "everything lower than the city is
-        // water", which is what a map usually wants. It stays that way as the plane
-        // start moves, until the water cursor itself is pulled away.
+        // Locked, the water is wherever the plane start is: "everything lower than the
+        // city is water", which is what a map usually wants.
         [Test]
-        public void MoveCursor_WaterSittingAtThePlaneStart_FollowsItUpAndDown()
+        public void MoveCursor_WaterLockedToThePlane_FollowsThePlaneStartBothWays()
         {
-            var settings = new LandscapeSettings { water = 0.4f, planeStart = 0.4f, planeEnd = 0.6f };
+            var settings = new LandscapeSettings { water = 0.4f, planeStart = 0.4f, planeEnd = 0.6f, lockWaterToPlane = true };
 
             settings.MoveCursor(LandscapeSettings.PlaneStart, 0.5f);
             Assert.AreEqual(0.5f, settings.water);
@@ -66,9 +67,45 @@ namespace Dystopographika.Tests
             settings.MoveCursor(LandscapeSettings.PlaneStart, 0.3f);
             Assert.AreEqual(0.3f, settings.water);
 
+            settings.MoveCursor(LandscapeSettings.PlaneEnd, 0.1f);
+            Assert.AreEqual((0.1f, 0.1f), (settings.water, settings.planeStart), "pushed down by the plane end, they stay together");
+        }
+
+        [Test]
+        public void MoveCursor_WaterLockedToThePlane_CannotBeMovedByItself()
+        {
+            var settings = new LandscapeSettings { water = 0.4f, planeStart = 0.4f, planeEnd = 0.6f, lockWaterToPlane = true };
+
             settings.MoveCursor(LandscapeSettings.Water, 0.1f);
-            settings.MoveCursor(LandscapeSettings.PlaneStart, 0.35f);
-            Assert.AreEqual(0.1f, settings.water, "pulled away, it stays put");
+
+            Assert.AreEqual((0.4f, 0.4f), (settings.water, settings.planeStart));
+            Assert.AreEqual(LandscapeSettings.PlaneStart, settings.NearestCursor(0.05f), "and a click on the bar never picks it up");
+        }
+
+        [Test]
+        public void LockWater_BringsTheWaterToThePlaneStart_AndUnlockingLeavesItThere()
+        {
+            LandscapeSettings settings = Settings();
+
+            settings.LockWater(true);
+            Assert.IsTrue(settings.lockWaterToPlane);
+            Assert.AreEqual(0.4f, settings.water);
+
+            settings.LockWater(false);
+            Assert.IsFalse(settings.lockWaterToPlane);
+            Assert.AreEqual(0.4f, settings.water);
+        }
+
+        // The lock is asked for. A preset from before it existed says nothing about
+        // it, and is not locked either.
+        [Test]
+        public void TheWaterIsNotLockedToThePlane_UnlessThatIsAskedFor()
+        {
+            Assert.IsFalse(new LandscapeSettings().lockWaterToPlane);
+            Assert.IsFalse(LandscapeSettings.FromJson("{\"water\": 0.3, \"planeStart\": 0.3}").lockWaterToPlane, "a preset from before the lock");
+
+            var locked = new LandscapeSettings { lockWaterToPlane = true };
+            Assert.IsTrue(LandscapeSettings.FromJson(locked.ToJson()).lockWaterToPlane);
         }
 
         // Water switched on with nothing under it gives a map with no water at all, which
