@@ -404,7 +404,9 @@ map with water as on a dry one:
 
 **Nothing may be drawn above the city plane's level where buildings stand.** The
 game draws its snapping guides 0.02 above the level a building stands on, and
-whatever is drawn nearer the camera hides them (notes §2). Until December 2026 a
+whatever nearer the camera writes depth hides them (notes §2). The terrain does,
+and so does our water (§5.6), so both have to stay under the guides. Until
+December 2026 a
 map with water was drawn 0.18 higher, at the levels measured in the Night City
 mod (notes §6): plane +0.18, water +0.118, sea bed −0.08. Every building was then
 sunk into the land, and one over the water stood in it. The guides lay 0.16 under

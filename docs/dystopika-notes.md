@@ -60,19 +60,24 @@ The game spawns the prefab at the centre of the city grid. It never scales it.
   ground from about 0.47 down got none **[seen, Miami]**; over the flat collider a
   unit down they showed all the same. The two observations are not reconciled.
 - **The snapping guides are drawn 0.02 above the level a building stands on, and
-  anything drawn nearer the camera hides them [code, experimental build of
-  2026-12-11]**. The update that adds snapping draws a grid of guide lines on the
+  anything nearer the camera that writes depth hides them [code, experimental
+  build of 2026-12-11]**. The update that adds snapping draws a grid of guide
+  lines on the
   ground while the snapping key is held. `BuildingSnapWidget` draws it with the
   Shapes library: at the y of the building or prop being snapped plus a constant
   `GridLift` of 0.02, after the see-through things, with the depth test "less or
-  equal". On the ground that y is the collider's, zero. So a landscape that draws
-  its land or water more than 0.02 above the level buildings stand on buries the
-  guides. Reported from the game on 2026-12-12: no guides on our
-  maps with water, then drawn 0.18 up (NYC, Miami, O'ahu, Chicago, Gibraltar); no
-  guides on Night City's land; guides on our dry Mars Crater map, drawn at zero.
-  Night City's author says they show on that mod's water. With the land of a map
-  with water drawn at zero and its water below that, the guides show **[seen
-  2026-12-12]**. The class is not in the build of November 2026.
+  equal". On the ground that y is the collider's, zero. So whatever a landscape
+  draws more than 0.02 above the level buildings stand on buries the guides, if
+  it writes depth. Solid ground does, and so does our water (`Water.shader`,
+  `ZWrite On`). Reported from the game on 2026-12-12: no guides on our maps with
+  water, then drawn 0.18 up (NYC, Miami, O'ahu, Chicago, Gibraltar); no guides on
+  Night City's land; guides on our dry Mars Crater map, drawn at zero. Night
+  City's author says they show on that mod's water, which we measured at 0.118
+  (§6). That fits if its water writes no depth, which is Unity's default for a
+  see-through Shader Graph material such as that one (render queue 2950,
+  refraction on). The compiled shader was not read to confirm it. With the land
+  of a map with water drawn at zero and its water below that, the guides show
+  **[seen 2026-12-12]**. The class is not in the build of November 2026.
 - The example's plateau is at y = +0.007 and takes buildings. Hills at +2 do not.
   The tolerance in between is not published and not measured.
 - v1.7.0 (December 2025) listed a known issue: "Custom Landscapes with valleys
