@@ -139,10 +139,16 @@ namespace Dystopographika
 
         public string Folder => "Assets/" + modName;
 
-        string NewPresetFolder => Folder + "/Dystopographika~";
+        /// <summary>
+        /// The name of the folder in a mod that holds its preset, and the name it had
+        /// when the project was first spelt "Dystopographica".
+        /// </summary>
+        public const string PresetFolderName = "Dystopographika~", OldPresetFolderName = "Dystopographica~";
 
-        /// <summary>The project was first spelt "Dystopographica". Mods made then keep their preset here until they are next made.</summary>
-        string OldPresetFolder => Folder + "/Dystopographica~";
+        string NewPresetFolder => Folder + "/" + PresetFolderName;
+
+        /// <summary>Mods made under the old spelling keep their preset here until they are next made.</summary>
+        string OldPresetFolder => Folder + "/" + OldPresetFolderName;
 
         /// <summary>Unity ignores folders ending in a tilde, so this one is never imported or bundled.</summary>
         public string PresetFolder =>

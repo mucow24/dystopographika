@@ -10,8 +10,7 @@ namespace Dystopographika
     /// </summary>
     public static class ModLibrary
     {
-        // The second is how the project was first spelt. See LandscapeSettings.PresetFolder.
-        static readonly string[] PresetFolders = { "Dystopographika~", "Dystopographica~" };
+        static readonly string[] PresetFolders = { LandscapeSettings.PresetFolderName, LandscapeSettings.OldPresetFolderName };
 
         public sealed class Entry
         {

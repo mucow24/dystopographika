@@ -78,6 +78,10 @@ namespace Dystopographika
             window.statusIsError = false;
             window.scroll = Vector2.zero;
             window.previewMap = null;
+            // What was last painted, and counted as under water, is another landscape's.
+            // Left as it was, that count would decide whether this one's water is raised.
+            window.previewStale = true;
+            window.problems = null;
             window.waterWasRaised = false;
             // A box still being typed in would write its text into the new settings.
             GUIUtility.keyboardControl = 0;
