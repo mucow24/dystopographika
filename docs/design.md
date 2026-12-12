@@ -30,9 +30,9 @@ itself, and not only in the editor.
   samples and not along them in steps (§4.6).
 - One map per mod, made for one of the game's map sizes. The game widens the build
   area at 200% and 400% and never scales the landscape (notes §4).
-- A map with water is drawn at the levels of the Night City mod, a little above the
-  level buildings stand on, with a water shader of our own that ripples and mirrors
-  the city (§5.2, §5.6).
+- The city plane is drawn at the level buildings stand on. A map with water has
+  its water just under that, with a water shader of our own that ripples and
+  mirrors the city (§5.2, §5.6).
 - Buildings can stand anywhere on the map by default. On request they are kept to
   ground within a set depth of the city plane (§5.3, §5.4).
 - Ids are made once and kept in the mod's assets, so making a mod again replaces it
@@ -393,20 +393,27 @@ map is centred on the origin.
 
 ### 5.2 Levels on a map with water
 
-The game stands every building at y = 0. If the land were drawn exactly there and
-the water below it, anything standing over the water would hover. So a map with
-water is drawn raised, at the levels measured in the Night City mod (notes §6):
+The game stands every building at y = 0, and the city plane is drawn there, on a
+map with water as on a dry one:
 
 | | y | |
 |---|---|---|
-| City plane | +0.18 | where Night City has its roads |
-| Water | +0.118 | where Night City has its water |
-| Level buildings stand on | 0 | the collider of §5.3 |
-| Sea bed | −0.08 | where Night City's terrain lies under its water |
+| City plane | 0 | the level buildings stand on: the collider of §5.3 |
+| Water | −0.062 | as far under the plane as Night City's water is under its roads |
+| Sea bed | −0.26 | as far under the plane as Night City's terrain is under its roads |
 
-Every building is then sunk 0.18 into the land and 0.118 into the water, and one
-over the water stands in it. The peaks keep their height above the city plane. A
-dry map is not raised: its plane is at y = 0.
+**Nothing may be drawn above the city plane's level where buildings stand.** The
+game draws its snapping guides 0.02 above the level a building stands on, and
+whatever is drawn nearer the camera hides them (notes §2). Until December 2026 a
+map with water was drawn 0.18 higher, at the levels measured in the Night City
+mod (notes §6): plane +0.18, water +0.118, sea bed −0.08. Every building was then
+sunk into the land, and one over the water stood in it. The guides lay 0.16 under
+the land and 0.098 under the water, and showed nowhere. Night City has the same
+fault. With the plane at zero the guides show: seen in the game on 2026-12-12.
+Mods made before the change need making again to get them.
+
+The price of the plane at zero: a building over the water stands 0.062 units
+(12 m) above it. How that looks in the game is unseen.
 
 The sea bed lies just under the surface for the sake of the game's fog. Our water
 is drawn after the camera's pictures of the scene are taken (§5.6), so the picture
@@ -414,8 +421,8 @@ of the scene's depths holds the bed and not the water, and whatever the game dra
 from it is shaped like the bed. With the bed two units down, the water seen from
 above looked like a canyon.
 
-`LandscapeSettings.GroundLift`, `WaterDrop` and `BedDrop` hold the three levels.
-They are constants, not fields in the window.
+`LandscapeSettings.WaterDrop` and `BedDrop` hold the two depths. They are fixed,
+not fields in the window.
 
 ### 5.3 Where buildings may stand
 
@@ -433,7 +440,7 @@ a test holds it to.
 
 The price, seen in the game: the game has one rule for large buildings and for
 the small ones it fills in by itself, so the small ones spill off the land and
-stand in the water. The game's Density Brush clears them. The tool's first layout,
+stand over the water. The game's Density Brush clears them. The tool's first layout,
 with the collider on the terrain itself, kept them on land, but the game refuses a
 building whose footprint reaches past the edge of where it may stand, so no
 building could overlap a shore.
@@ -480,12 +487,14 @@ a depth near nothing, and any map with water.
 0.062 of the plane and the sea bed 0.26 under it, with nothing in between. So a
 depth under 0.062 (12 m) cuts into the shore, any depth from there to 0.26 (52 m)
 means all of the land and none of the water, and more is the whole map. The 40 m
-the field starts at is in the middle range. The depth is measured from the drawn
-plane, at y = 0.18, and the floor from the level buildings stand on, y = 0. The
-floor is therefore always under the water's surface, and under the sea bed as
-well for any depth over 16 m, so the crosses should not show over the water. There
-is no margin out over the water: a buildable strip along the shore would need the
-sheet grown outwards by a distance, which is not built.
+the field starts at is in the middle range. The depth and the floor are both
+measured from the plane, at y = 0. The floor is under the water's surface for any
+depth over 12 m, and never under the sea bed: a depth that deep is the whole map,
+which has no floor. So in the middle range the crosses are drawn between the
+water and the bed, where the water should hide them. With a depth under 12 m the
+floor is above the water, and the crosses may show over it. There is no margin
+out over the water: a buildable strip along the shore would need the sheet grown
+outwards by a distance, which is not built.
 
 ### 5.5 Drawing the terrain
 
@@ -626,10 +635,10 @@ map. `Water.mat` is the exception. It may hold the user's edits, so it stays.
    once and then left alone, so edits to them survive. The custom water's material
    is reset on every run (§5.6), and `Ripples.png` is written again whenever the
    generated picture differs from the file.
-5. **Prefabs.** A root at the origin. Child `Terrain` at `(−S/2, y0 + lift, −S/2)`,
-   where the lift is 0.18 on a map with water and 0 on a dry one, with two-sided
-   shadows and no collider. Child `Water`, Unity's built-in Plane scaled `S/10`,
-   at the water's level. Child `Buildable Plane`, and `Off Limits Floor` when the
+5. **Prefabs.** A root at the origin. Child `Terrain` at `(−S/2, y0, −S/2)`, which
+   puts the city plane at y = 0, with two-sided shadows and no collider. Child
+   `Water`, Unity's built-in Plane scaled `S/10`, at the water's level. Child
+   `Buildable Plane`, and `Off Limits Floor` when the
    sheet has holes (§5.3, §5.4). A map with water gets a prefab with the custom
    water and, if asked for, a second that differs only in the water's material.
    A dry map gets one with no water.
@@ -835,7 +844,7 @@ tests are Unity edit-mode tests, run headlessly by `pwsh tools/dev.ps1 test`.
 |---|---|---|
 | Build area at 100% | 50 units wide | `LandscapeSettings.BuildAreaSize` |
 | Metres to a unit | 200 | `LandscapeSettings.MetresPerUnit` |
-| Levels on a map with water | plane +0.18, water +0.118, sea bed −0.08 | `LandscapeSettings.NightCity…` |
+| Levels on a map with water | plane 0, water −0.062, sea bed −0.26 | `LandscapeSettings.WaterDrop`, `BedDrop` |
 | Nearest the off-limits floor comes to city level | 0.05 units (10 m) | `LandscapeSettings.LeastFloorDepth` |
 | Painted map tint | half the mark's colour, half the grey under it; a channel leading by 0.1 is a mark | `PaintedMap` |
 | Preview size | at most 512 pixels | `Preview.MaxSize` |
@@ -867,9 +876,8 @@ softness 0.01, speck limit 0.
   A smaller depth brings the floor nearer the city. A map with water with the
   limit on is not seen at all. What the second terrain's collider costs the game
   in memory is not measured. On disk it is cheap: 68 KB in a 7 MB bundle.
-- **Sunk buildings on bare terrain.** On a map with water every building stands
-  0.18 below the drawn land. Night City covers that join with concrete and roads.
-  Ours has black terrain. How that looks from close by is unseen.
+- **Buildings over the water stand above it**, by 0.062 units (12 m), since the
+  land came down to the level buildings stand on (§5.2). Unseen in the game.
 - **Whether a saved city picks up a re-made landscape** is assumed from the ids
   (§6.3) and not confirmed in the game.
 - **ModKit and game updates.** A ModKit update that changes `Compile` or the asset

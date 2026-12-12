@@ -213,40 +213,29 @@ namespace Dystopographika.Tests
                 "{\"water\": 0.2, \"peakHeight\": 33.0, \"buildAnywhere\": false, \"waterDepth\": 0.7, \"hideDefaultGrid\": false, \"hideDefaultLandscape\": false}");
 
             Assert.AreEqual(33f, settings.PeakRise, 1e-4f, "the peak stands as high above the city as it did");
-            Assert.AreEqual(0.18f, settings.GroundLift, 1e-6f, "buildings stand anywhere, at Night City's levels");
-            Assert.AreEqual(0.118f, settings.GroundLift - settings.WaterDrop, 1e-6f);
+            Assert.AreEqual(0.062f, settings.WaterDrop, 1e-6f, "buildings stand anywhere, and the water lies where it does on any map");
             Assert.AreEqual(new[] { WaterKind.Custom }, settings.Landscapes(), "and the map gets our own water, like any other");
             foreach (string gone in new[] { "buildAnywhere", "waterDepth", "hideDefaultGrid", "hideDefaultLandscape" })
                 StringAssert.DoesNotContain(gone, settings.ToJson());
         }
 
-        // The game stands every building at y = 0, and lets it stand anywhere. Some will
-        // stand over the water, and with the land drawn at 0 and the water below it they
-        // hover. The Night City mod draws its ground a little above 0 and its water
-        // between the two, so a building over the water stands in it. These are its
-        // levels, measured from its meshes: roads at 0.18, water at 0.118.
+        // The land is drawn where the game stands its buildings, at y = 0 (see the
+        // builder's test of the levels). The water and the sea bed lie as far under the
+        // land as the Night City mod's lie under its roads, measured from its meshes:
+        // roads at 0.18, water at 0.118, the terrain under the water at -0.08.
         [Test]
-        public void AMapWithWater_DrawsTheLandAndTheWaterJustAboveTheLevelBuildingsStandOn()
+        public void AMapWithWater_HasTheWaterAndTheSeaBedJustUnderTheLand()
         {
             var settings = new LandscapeSettings { water = 0.2f, knee = 0f };
 
-            Assert.AreEqual(0.18f, settings.GroundLift, 1e-6f);
-            Assert.AreEqual(0.118f, settings.GroundLift - settings.WaterDrop, 1e-6f, "the water");
+            Assert.AreEqual(0.062f, settings.WaterDrop, 1e-6f, "the water");
             Assert.AreEqual(-settings.WaterDrop, settings.Curve().Evaluate(0.2f), 1e-5f, "the shore comes down to the water");
 
             // The sea bed lies just under the water, as Night City's does. Two units
             // down, seen from above, the water looked like a canyon.
             settings.lowestDepthMetres = 400f;
-            Assert.AreEqual(-0.08f, settings.GroundLift - settings.BedDrop, 1e-6f, "the sea bed, whatever the lowest depth says: that is for dry maps");
+            Assert.AreEqual(0.26f, settings.BedDrop, 1e-6f, "the sea bed, whatever the lowest depth says: that is for dry maps");
             Assert.AreEqual(-settings.BedDrop, settings.Curve().Evaluate(0.1f), 1e-5f);
-        }
-
-        [Test]
-        public void ADryMap_LeavesTheLandWhereBuildingsStand()
-        {
-            var settings = new LandscapeSettings { waterPlane = false };
-
-            Assert.AreEqual(0f, settings.GroundLift, "with no water to stand in, sinking the buildings gains nothing");
         }
 
         // The two heights are typed in metres, each measured from the city plane, and
