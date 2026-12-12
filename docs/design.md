@@ -14,7 +14,7 @@ itself, and not only in the editor.
 ## 1. Summary
 
 - The tool is a **Unity Editor package** that lives in the user's own copy of the
-  Dystopika ModKit project. It adds one window, `Dystopographika > Make landscape`,
+  Dystopika ModKit project. It adds one window, the landscape editor,
   which loads a heightmap, previews it, writes the landscape's assets into a mod,
   and compiles and installs the mod through the ModKit's own public compile call.
 - A landscape mod is one prefab and three small ScriptableObjects, compiled into an
@@ -55,44 +55,57 @@ itself, and not only in the editor.
 ## 3. The window
 
 ```
-┌ Make landscape ──────────────────────────────────────────────────────┐
+┌ Landscape editor ────────────────────────────────────────────────────┐
 │ Heightmap                                                            │
 │ [ C:/maps/miami.png                                     ] [Browse]   │
 │ 2000 x 2000 pixels, 16-bit. The terrain will be resampled to 2049.   │
-│ ┌────────────────────────────┐   ┃▁▂▃▂▁          Top (4,000 m)       │
+│ ■ Water  ■ City plane  □ Build area                                  │
+│ ┌400%────────────────────────┐   ┃▁▂▃▂▁          Top (4,000 m)       │
 │ │                            │   ┃▂▃▅▇█▇▅▃    ━━ plane end (0 m)     │
 │ │  preview, with the build   │   ┃▃▅▇████▇▅   ━━ plane start (0 m)   │
-│ │  area outlined in yellow   │   ┃▂▃▅▇▇▅▃▂    ━━ water               │
+│ │  area outlined in yellow   │   ┃▂▃▅▇▇▅▃▂    ━━ water (-12 m)       │
 │ │                            │   ┃▁▂▃▂▁                              │
-│ │                            │                  Bottom (-52 m)      │
+│ │                            │                  Sea bed (-52 m)     │
 │ └────────────────────────────┘   histogram, lowest values at bottom  │
-│ Blue is under water and green is the city plane. Drag the three      │
-│ cursors on the bar. Water covers 31% of the map.                     │
-│ The yellow square is the 400% build area. The plane covers 67% of it.│
+│ Water covers 31% of the map. The city plane covers 67% of the 400%   │
+│ build area. Drag the lines on the bar to set the levels.             │
 │ [ Export as a painted map ]                                          │
+│ Mapping                                                              │
+│   Max height above plane (m) [4000]                                  │
+│   Plane start, Plane end        sliders with a number box, 0 to 1    │
+│   [x] Water                                                          │
+│       [ ] Lock water to plane                                        │
+│       Water level (slider)   [x] Smooth shores                       │
+│   Max depth below plane (m) [400]   (a dry map only)                 │
 │ Buildable area                                                       │
 │   Map size [400% ▾]   Build area (% of map) [100]                    │
 │   [ ] Limit build area to terrain                                    │
 │       Buildable depth margin (m) [40]                                │
-│ Vertical scale                                                       │
-│   Max height above plane (m) [4000]                                  │
-│   Max depth below plane (m) [400]   (a dry map only)                 │
-│ Mapping                                                              │
-│   Plane start, Plane end        sliders with a number box, 0 to 1    │
-│   [x] Water                                                          │
-│       Water level (slider)   [x] Smooth shores                       │
 │ Preprocessing                                                        │
 │   Smoothing [1]   Edge softness [0.01]   Fill specks under (px) [0]  │
 │ Mod                                                                  │
 │   Mod name [ ]   Author [ ]   Version [1]   Minor version [0]        │
-│   [ Load this mod's saved settings ]                                 │
 │ Landscape                                                            │
 │   Display name [ ]   Thumbnail [made from the preview] [Browse][Clear]│
 │   [ ] Also make a version with normal water                          │
 │ ⚠ anything that stops the landscape being made, one line each        │
-│ [ Make landscape ]  [ Compile and install ]  [ Open Mods folder ]    │
+│ [ Make landscape ]  [ Make preview ]  [ Compile and install ]        │
+│ [ Open Mods folder ]                                                 │
 └──────────────────────────────────────────────────────────────────────┘
 ```
+
+**Opening it.** Two menu items open the window, and say which landscape it is
+for. `Dystopographika > New landscape` opens it with no heightmap and a mod name
+no folder has yet ("New landscape", "New landscape 2"). `Dystopographika > Load
+existing landscape mod` lists every mod the tool has made in the project, which
+is every folder under `Assets` with a preset (§6.2 step 8), in alphabetical order
+with its thumbnail and whether it is installed in the game. A click opens the mod
+with the settings it was last made with. A button in the window that loaded "this
+mod's saved settings" came first: it replaced everything in the window on the
+strength of a name typed into one of its boxes, and a mod could only be opened by
+someone who remembered what it was called. The list is of the project's mods and
+not of the Mods folder's, because only the project holds a mod's settings and
+its ids.
 
 The window holds layout and input only. Everything it shows or does is a call into
 the classes of §4 to §6, which is what lets them be tested without it.
@@ -102,17 +115,22 @@ specks filled, and coloured: grey that lightens with height, blue below the wate
 cursor, green inside the band, a brighter and yellower green for what the speck
 filter filled, and a red tint where the limit of §5.4 lets nothing be built. The
 build area of the chosen map size is a yellow square, with those of any smaller
-sizes fainter inside it. It is repainted on every change. The full-resolution work
+sizes fainter inside it, each with its size written on its top edge. A row of
+swatches above the picture says what the colours mean. It is repainted on every
+change. The full-resolution work
 runs only on Make.
 
 **The levels bar.** A vertical bar spans the heightmap's values, lowest at the
 bottom, with the histogram drawn inside it so that a mass of flat land shows as a
-spike. The three cursors slide along it and cannot cross. The plane start leads:
-the water cursor cannot rise past it, but the plane start pushes the water cursor
-down ahead of it, and a water cursor that sits right at the plane start stays with
-it both ways. They start together, which means "everything lower than the city is
-water". When the water cursor blocked the plane start instead, it was easily left
-far below a river, which then came out as dry ground. The sliders under the
+spike. The three cursors slide along it and cannot cross, and none stops another:
+a cursor that is moved pushes whatever is in its way along with it. "Lock water
+to plane", off to begin with, makes the water cursor the plane start: it moves
+only with it, which means "everything lower than the city is water", and its own
+slider is disabled. Before the lock, a water cursor that happened to sit at the
+plane start stuck to it, and one below it stopped dead on reaching it, with
+nothing in the window to say why. The bar labels each cursor with its
+height in the game: 0 m for both edges of the band, and for the water the fixed
+depth of §4.4, wherever its cursor is. The sliders under the
 preview move the same cursors. Their number boxes take effect when the number is
 entered and not at each digit: 0.35 typed digit by digit passes through 0, and a
 plane start at 0 took the water cursor down with it.
@@ -632,8 +650,8 @@ map. `Water.mat` is the exception. It may hold the user's edits, so it stays.
    first leaves a moment when it holds default values, and a test caught Unity
    reloading it in that moment and losing the real ones.
 8. **Preset.** The settings are saved to `Dystopographika~/preset.json`. "Load
-   this mod's saved settings" brings them back. A preset that cannot be read is
-   reported, and is written afresh by the next Make.
+   existing landscape mod" (§3) opens the mod with them. A preset that cannot be
+   read is reported, and is written afresh by the next Make.
 
 Assets the user adds to the folder are bundled and survive. The prefabs are made
 again each time.
@@ -715,14 +733,20 @@ A dialog cannot show in batch mode, which is why §6.4 validates first and clear
 the old export itself. The first run on a fresh ModKit imports everything and
 takes several minutes.
 
-### 7.2 The water test scene
+### 7.2 The test scene
 
-`Dystopographika > Open water test scene` opens, in the editor, the landscape of
-the mod named in the Make landscape window: custom water, black terrain, night,
+`Dystopographika > Open test scene (for scale)` opens, in the editor, the landscape
+of the mod named in the landscape editor: custom water, black terrain, night,
 and a row of lit towers for the water to mirror. It is for working on the shader.
 The Scene view is the camera, saving the shader redraws it, and the landscape in
 the scene is still the mod's prefab, so making the landscape again updates it.
 `RenderLandscape` with `city=yes` photographs a scene made of the same parts.
+The window's "Make preview" button makes the landscape and then opens this scene
+on it, for a look at a map before it is compiled. A dry map has no custom water,
+and its one landscape is opened instead: by day and painted grey, as
+`RenderLandscape` paints it, because black terrain at night shows nothing of its
+shape, and with the towers on the city plane nearest the middle of the map, for
+judging its heights against them.
 
 - **The towers** go on the largest coast: level city plane as wide as the row,
   with the most open water to the south of it, counted up to 30 cells out. Of
@@ -770,7 +794,9 @@ Assets/Dystopographika/
     LandscapeBuilder.cs     # §6.2: terrain, materials, prefabs, thumbnail
     AssetFiles.cs           # writing an asset in place, and deleting one
     ModKitBridge.cs         # §6.2 step 7, §6.3, §6.4: everything that touches the ModKit
-    MakeLandscapeWindow.cs  # §3: layout and input only
+    ModLibrary.cs           # §3: the mods made in the project, and a name for a new one
+    MakeLandscapeWindow.cs  # §3: the landscape editor, layout and input only
+    LoadLandscapeWindow.cs  # §3: the list of mods to open
     Cli.cs                  # §7.1
     WaterTestScene.cs       # §7.2
   Shaders/

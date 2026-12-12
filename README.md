@@ -24,32 +24,38 @@ There is no packaged release yet, so the package is copied in by hand.
 1. Close Unity.
 2. Copy the folder `modkit/Assets/Dystopographika` from this repository, with the
    `.meta` files in it, into the `Assets` folder of your ModKit project.
-3. Open the project. **Dystopographika > Make landscape** is now in the menu bar.
+3. Open the project. **Dystopographika** is now in the menu bar.
 
 To update, delete `Assets/Dystopographika` and copy the new one in. Your mods are in
 folders of their own and are not touched.
 
 ## Make a landscape
 
-1. Open **Dystopographika > Make landscape** and **Browse** for the heightmap.
+1. Open **Dystopographika > New landscape** and **Browse** for the heightmap.
 2. Look at the preview. Blue is under water, green is the city plane: the flat
    ground at the level buildings stand on. Everything else keeps its shape.
-3. Drag the three cursors on the bar beside the preview until the picture is right.
-   The bar shows how much of the map lies at each height, lowest at the bottom.
-   - **water**: everything lower is under water.
+3. Drag the lines on the bar beside the preview until the picture is right. The bar
+   shows how much of the map lies at each height, lowest at the bottom.
    - **plane start** and **plane end**: every height between them is flattened into
      the city plane.
+   - **water**: everything lower is under water. Tick **Lock water to plane** to
+     keep it at the plane start, so that everything lower than the city is water.
+
+   A line that is moved pushes the others out of its way.
 4. Set **Max height above plane** to how high the highest point should stand in the
    game, in metres. A map with no water also takes a depth for its lowest point.
 5. Choose the **Map size** the landscape is for. The yellow square in the preview is
    the area the game lets you build on at that size. A 400% map also works at 100%
    and 200%, with the city on the middle of it.
-6. Enter a **Mod name**, then press **Compile and install**.
+6. Enter a **Mod name**. **Make preview** shows the landscape in the editor, with a
+   few towers the sizes of the game's own to judge its heights by. Then press
+   **Compile and install**.
 7. Start Dystopika and create a city. The landscape is in the list under its name.
 
 Every field has a tooltip that says what it does. The window keeps its settings, and
-each mod keeps the ones it was last made with: **Load this mod's saved settings**
-brings them back. Making a mod again replaces it in place and keeps its ids, so the
+each mod keeps the ones it was last made with: **Dystopographika > Load existing
+landscape mod** lists the mods made in the project, and a click on one opens it in
+the editor as it was. Making a mod again replaces it in place and keeps its ids, so the
 game takes it for the same landscape.
 
 ### When heights alone are not enough
@@ -81,11 +87,13 @@ above it, and ground no deeper below it than the margin you set.
 
 ### Checking the scale before starting the game
 
-**Dystopographika > Open water test scene** opens the landscape last made for the
-mod named in the window, at night, with a row of lit towers on its largest coast.
-The towers are the sizes of the game's own, 260 to 1,040 m tall, so the hills can be
-judged against them. Fly about in the Scene view: hold the right mouse button and
-use W, A, S and D. It opens maps with water only.
+**Dystopographika > Open test scene (for scale)** opens the landscape last made for
+the mod named in the window, with a row of lit towers on it. The towers are the sizes
+of the game's own, 260 to 1,040 m tall, so the hills can be judged against them. A
+map with water is shown at night, with the towers on its largest coast. A dry map is
+shown by day and in grey, so that its shape shows. Fly about in the Scene view: hold
+the right mouse button and use W, A, S and D. **Make preview** in the window makes
+the landscape and opens the same scene.
 
 ## Limits
 

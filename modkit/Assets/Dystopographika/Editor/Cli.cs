@@ -93,15 +93,8 @@ namespace Dystopographika
 
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             GameObject landscape = UnityEngine.Object.Instantiate(prefab);
-            var grey = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            grey.SetColor("_BaseColor", new Color(0.7f, 0.7f, 0.7f));
             var terrain = landscape.GetComponentInChildren<Terrain>();
-            if (Argument("terrain", "grey") != "own")
-            {
-                terrain.materialTemplate = grey;
-                // Instanced terrain is drawn by Unity's terrain shader only.
-                terrain.drawInstanced = false;
-            }
+            if (Argument("terrain", "grey") != "own") WaterTestScene.PaintGrey(terrain);
 
             // The build area the map was made for, around the origin, for scale.
             var yellow = new Material(Shader.Find("Universal Render Pipeline/Unlit"));

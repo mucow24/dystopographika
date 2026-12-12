@@ -8,9 +8,9 @@ namespace Dystopographika
         /// <summary>The most pixels across that the window's preview has.</summary>
         public const int MaxSize = 512;
 
-        static readonly Color WaterTint = PaintedMap.WaterColour, PlaneTint = PaintedMap.PlaneColour;
-        static readonly Color FilledTint = new Color(0.85f, 1f, 0.35f);
-        static readonly Color OffLimitsTint = new Color(0.9f, 0.15f, 0.1f);
+        public static readonly Color WaterTint = PaintedMap.WaterColour, PlaneTint = PaintedMap.PlaneColour;
+        public static readonly Color FilledTint = new Color(0.85f, 1f, 0.35f);
+        public static readonly Color OffLimitsTint = new Color(0.9f, 0.15f, 0.1f);
 
         /// <summary>
         /// Colours a normalized map: blue below the water cursor, green inside the city

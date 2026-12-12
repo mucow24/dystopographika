@@ -19,7 +19,7 @@ namespace Dystopographika
     }
 
     /// <summary>
-    /// Everything the Make landscape window asks for. A copy is saved with each mod as
+    /// Everything the landscape editor asks for. A copy is saved with each mod as
     /// its preset, so the window can pick up where it left off.
     /// </summary>
     [Serializable]
@@ -58,6 +58,10 @@ namespace Dystopographika
         public float water = 0.4f;
         public float planeStart = 0.4f;
         public float planeEnd = 0.6f;
+
+        // On: the water cursor is the plane start, and moves only with it. Off: it is a
+        // cursor of its own, somewhere below the plane start.
+        public bool lockWaterToPlane;
 
         // The map size the landscape is made for, and how much of the map's width that
         // size's build area covers. The game never scales a landscape, it only widens
@@ -135,10 +139,16 @@ namespace Dystopographika
 
         public string Folder => "Assets/" + modName;
 
-        string NewPresetFolder => Folder + "/Dystopographika~";
+        /// <summary>
+        /// The name of the folder in a mod that holds its preset, and the name it had
+        /// when the project was first spelt "Dystopographica".
+        /// </summary>
+        public const string PresetFolderName = "Dystopographika~", OldPresetFolderName = "Dystopographica~";
 
-        /// <summary>The project was first spelt "Dystopographica". Mods made then keep their preset here until they are next made.</summary>
-        string OldPresetFolder => Folder + "/Dystopographica~";
+        string NewPresetFolder => Folder + "/" + PresetFolderName;
+
+        /// <summary>Mods made under the old spelling keep their preset here until they are next made.</summary>
+        string OldPresetFolder => Folder + "/" + OldPresetFolderName;
 
         /// <summary>Unity ignores folders ending in a tilde, so this one is never imported or bundled.</summary>
         public string PresetFolder =>
@@ -244,28 +254,41 @@ namespace Dystopographika
         public float OffLimitsFloorDepth => Mathf.Max(Units(buildableDepthMetres), LeastFloorDepth);
 
         /// <summary>
-        /// Moves one cursor towards `value`. Cursors never cross. The plane start is the
-        /// one that leads: the water cursor cannot rise past it, but it pushes the water
-        /// cursor down ahead of it, and water that sits right at the plane start stays
-        /// with it both ways. That keeps "everything lower than the city is water", the
-        /// usual wish, until the water cursor itself is pulled lower.
+        /// Moves one cursor to `value`. Cursors never cross, and none stops another: the
+        /// one that is moved pushes whatever is in its way along with it. Water locked
+        /// to the plane is not a cursor of its own. It goes wherever the plane start
+        /// goes, which keeps "everything lower than the city is water", the usual wish.
         /// </summary>
         public void MoveCursor(int cursor, float value)
         {
+            value = Mathf.Clamp01(value);
             if (cursor == Water)
             {
-                water = Mathf.Clamp(value, 0f, planeStart);
+                if (lockWaterToPlane) return;
+                water = value;
+                planeStart = Mathf.Max(planeStart, water);
+                planeEnd = Mathf.Max(planeEnd, planeStart);
+                return;
             }
-            else if (cursor == PlaneStart)
+
+            if (cursor == PlaneStart)
             {
-                bool together = water == planeStart;
-                planeStart = Mathf.Clamp(value, 0f, planeEnd);
-                water = together ? planeStart : Mathf.Min(water, planeStart);
+                planeStart = value;
+                planeEnd = Mathf.Max(planeEnd, planeStart);
             }
             else
             {
-                planeEnd = Mathf.Clamp(value, planeStart, 1f);
+                planeEnd = value;
+                planeStart = Mathf.Min(planeStart, planeEnd);
             }
+            water = lockWaterToPlane ? planeStart : Mathf.Min(water, planeStart);
+        }
+
+        /// <summary>Locks the water to the plane start, which brings it there, or lets it go where it is.</summary>
+        public void LockWater(bool on)
+        {
+            lockWaterToPlane = on;
+            if (on) water = planeStart;
         }
 
         /// <summary>The share of the map under water below which there is, in effect, none: a few stray pixels.</summary>
@@ -301,7 +324,7 @@ namespace Dystopographika
         public int NearestCursor(float value)
         {
             float[] cursors = { water, planeStart, planeEnd };
-            int nearest = waterPlane ? Water : PlaneStart;
+            int nearest = waterPlane && !lockWaterToPlane ? Water : PlaneStart;
             for (int i = nearest + 1; i < cursors.Length; i++)
             {
                 float distance = Mathf.Abs(value - cursors[i]), best = Mathf.Abs(value - cursors[nearest]);

@@ -9,8 +9,10 @@ using UnityEngine.SceneManagement;
 namespace Dystopographika
 {
     /// <summary>
-    /// A scene for working on the custom water in the editor: a made landscape at
-    /// night, with a few lit towers on a coast for the water to mirror. The Scene view
+    /// A scene for looking at a made landscape in the editor, and for working on the
+    /// custom water: the landscape at night, with a few lit towers on a coast for the
+    /// water to mirror. A dry map is shown by day and painted grey, with the towers
+    /// on its city plane, for checking its heights against them. The Scene view
     /// is the camera to move about with. Saving the shader redraws it, and making the
     /// landscape again updates it, because the landscape in the scene is still the
     /// mod's prefab. Cli.RenderLandscape photographs a scene made of the same parts.
@@ -20,21 +22,32 @@ namespace Dystopographika
     /// </summary>
     public static class WaterTestScene
     {
-        [MenuItem("Dystopographika/Open water test scene")]
+        [MenuItem("Dystopographika/Open test scene (for scale)")]
         static void OpenFromMenu()
         {
             string mod = MakeLandscapeWindow.ModName();
             try
             {
-                Prefab(mod, WaterKind.Custom);
+                MadeLandscape(mod);
             }
             catch (FileNotFoundException problem)
             {
-                EditorUtility.DisplayDialog("Water test scene", problem.Message, "OK");
+                EditorUtility.DisplayDialog("Test scene", problem.Message, "OK");
                 return;
             }
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (MayReplaceTheOpenScene()) Show(mod);
+        }
 
+        /// <summary>
+        /// Whether the open scene may go: asks to save it if it has changes. The test
+        /// scene itself is never saved, so with that one open there is nothing to ask.
+        /// </summary>
+        public static bool MayReplaceTheOpenScene() =>
+            SceneManager.GetActiveScene().handle == SessionState.GetInt(OpenScene, 0) || EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo();
+
+        /// <summary>Opens the test scene for a mod, as Open does, and points the Scene view at its towers.</summary>
+        public static void Show(string mod)
+        {
             Vector3 towers = Open(mod);
 
             SceneView view = SceneView.lastActiveSceneView;
@@ -49,17 +62,27 @@ namespace Dystopographika
         }
 
         /// <summary>
-        /// Replaces the open scene with the test scene for a mod's landscape with the
-        /// custom water, and returns where the towers stand. Throws FileNotFoundException,
-        /// with a message fit to show, when the mod has no such landscape.
+        /// Replaces the open scene with the test scene for a mod's landscape, the one
+        /// with the custom water or else its dry one, and returns where the towers
+        /// stand. Throws FileNotFoundException, with a message fit to show, when the
+        /// mod has no made landscape.
         /// </summary>
         public static Vector3 Open(string mod)
         {
-            GameObject prefab = Prefab(mod, WaterKind.Custom);
+            GameObject prefab = MadeLandscape(mod);
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var landscape = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-            AddLight(night: true);
-            AddGlow();
+            if (landscape.transform.Find("Water") != null)
+            {
+                AddLight(night: true);
+                AddGlow();
+            }
+            else
+            {
+                // Black terrain at night shows nothing of its shape, and a dry map has no water to light.
+                PaintGrey(landscape.GetComponentInChildren<Terrain>());
+                AddLight(night: false);
+            }
             Vector3 towers = StandTowers(landscape);
             AddCamera(towers, distance: 17f, height: 4.5f);
             SessionState.SetInt(OpenScene, SceneManager.GetActiveScene().handle);
@@ -68,15 +91,39 @@ namespace Dystopographika
 
         public static string PrefabPath(string mod, WaterKind kind) => new LandscapeSettings { modName = mod }.PrefabPath(kind);
 
+        /// <summary>The landscape to show for a mod: the one with the custom water, or a dry map's only one.</summary>
+        static GameObject MadeLandscape(string mod)
+        {
+            if (!string.IsNullOrWhiteSpace(mod))
+            {
+                var custom = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath(mod, WaterKind.Custom));
+                if (custom != null) return custom;
+            }
+            return Prefab(mod, WaterKind.Normal);
+        }
+
+        /// <summary>
+        /// Paints a terrain in the scene light grey in place of its black material, so
+        /// that light shows its shape. The mod's own files are not touched.
+        /// </summary>
+        public static void PaintGrey(Terrain terrain)
+        {
+            var grey = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            grey.SetColor("_BaseColor", new Color(0.7f, 0.7f, 0.7f));
+            terrain.materialTemplate = grey;
+            // Instanced terrain is drawn by Unity's terrain shader only.
+            terrain.drawInstanced = false;
+        }
+
         /// <summary>A mod's made landscape with the given water.</summary>
         public static GameObject Prefab(string mod, WaterKind kind)
         {
-            if (string.IsNullOrWhiteSpace(mod)) throw new FileNotFoundException("There is no mod name. Enter one in the Make landscape window and make the landscape first.");
+            if (string.IsNullOrWhiteSpace(mod)) throw new FileNotFoundException("There is no mod name. Enter one in the landscape editor and make the landscape first.");
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath(mod, kind));
             if (prefab != null) return prefab;
             throw new FileNotFoundException(kind == WaterKind.Custom
                 ? $"The mod \"{mod}\" has no made landscape with the custom water. Make the landscape first, with Water switched on."
-                : "There is no made landscape at " + PrefabPath(mod, kind));
+                : $"The mod \"{mod}\" has no made landscape at {PrefabPath(mod, kind)}. Make the landscape first.");
         }
 
         /// <summary>One light from above and to one side. At night it is faint, the light from all round is dim and even, and there is no sky to reflect: closer to the game than a sunny day.</summary>
@@ -237,12 +284,36 @@ namespace Dystopographika
             return best;
         }
 
-        /// <summary>Where on a landscape the towers go: its largest coast, or the middle of the map when it has none.</summary>
+        /// <summary>The cell of city plane nearest the middle of the map, as [x, z]. Null when there is none.</summary>
+        public static Vector2Int? NearestPlane(bool[,] plane)
+        {
+            int width = plane.GetLength(0), depth = plane.GetLength(1);
+            Vector2Int? best = null;
+            float bestDistance = float.PositiveInfinity;
+            for (int z = 0; z < depth; z++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    float dx = x - (width - 1) / 2f, dz = z - (depth - 1) / 2f;
+                    if (!plane[x, z] || dx * dx + dz * dz >= bestDistance) continue;
+                    best = new Vector2Int(x, z);
+                    bestDistance = dx * dx + dz * dz;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Where on a landscape the towers go: its largest coast, or with no coast the
+        /// city plane nearest the middle of the map, or with no plane the middle.
+        /// </summary>
         static Vector3 Coast(GameObject landscape)
         {
             var terrain = landscape.GetComponentInChildren<Terrain>();
             Transform sheet = landscape.transform.Find("Water");
-            if (terrain == null || sheet == null) return Vector3.zero;
+            if (terrain == null) return Vector3.zero;
+            // On a map with water the city plane is drawn at Night City's level, and on a dry one where buildings stand.
+            float planeLevel = sheet != null ? LandscapeSettings.NightCityGround : 0f;
             TerrainData data = terrain.terrainData;
             Vector3 corner = terrain.transform.position;
             int cells = Mathf.FloorToInt(data.size.x / Cell);
@@ -252,12 +323,11 @@ namespace Dystopographika
                 for (int x = 0; x < cells; x++)
                 {
                     float height = corner.y + data.GetInterpolatedHeight((x + 0.5f) * Cell / data.size.x, (z + 0.5f) * Cell / data.size.z);
-                    water[x, z] = height < sheet.position.y;
-                    // On a map with water the city plane is drawn at Night City's level.
-                    plane[x, z] = Mathf.Abs(height - LandscapeSettings.NightCityGround) < 0.01f;
+                    water[x, z] = sheet != null && height < sheet.position.y;
+                    plane[x, z] = Mathf.Abs(height - planeLevel) < 0.01f;
                 }
             }
-            Vector2Int? coast = LargestCoast(plane, water);
+            Vector2Int? coast = LargestCoast(plane, water) ?? NearestPlane(plane);
             if (coast == null) return Vector3.zero;
             return new Vector3(corner.x + (coast.Value.x + 0.5f) * Cell, 0f, corner.z + (coast.Value.y + 0.5f) * Cell);
         }
