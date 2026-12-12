@@ -297,12 +297,14 @@ namespace Dystopographika.Tests
             }
         }
 
-        // Night City's levels (docs, section 3.7). The game stands every building at
-        // y = 0, on the sheet. The land is drawn a little above that, and the water
-        // just under the land but still above the sheet, so a building that stands
-        // over the water stands in it and not in the air above it.
+        // The game stands every building at y = 0, on the sheet, and draws its snapping
+        // guides 0.02 above that, where anything drawn nearer the camera hides them
+        // (read from the game's code, December 2026). The land was once drawn 0.18 up
+        // and the water 0.118, the Night City mod's levels, and the guides lay buried
+        // under both. So the land is drawn where the buildings stand, as on a dry map,
+        // and the water just under it.
         [Test]
-        public void Make_DrawsLandAndWaterAtNightCitysLevels()
+        public void Make_DrawsTheLandWhereBuildingsStand_AndTheWaterJustUnderIt()
         {
             LandscapeSettings settings = Settings();
             settings.normalWater = true;
@@ -317,21 +319,21 @@ namespace Dystopographika.Tests
                 float Ground(int column) => terrain.transform.localPosition.y + terrain.terrainData.GetHeight(column, 16);
 
                 Assert.AreEqual(0f, prefab.transform.Find("Buildable Plane").localPosition.y, file + ": the level buildings stand on");
-                for (int x = 13; x <= 19; x++) Assert.AreEqual(0.18f, Ground(x), 1e-4f, $"{file}: the city plane, column {x}");
-                Assert.AreEqual(0.118f, prefab.transform.Find("Water").localPosition.y, 1e-6f, file + ": the water");
+                for (int x = 13; x <= 19; x++) Assert.AreEqual(0f, Ground(x), 1e-4f, $"{file}: the city plane, column {x}");
+                Assert.AreEqual(-0.062f, prefab.transform.Find("Water").localPosition.y, 1e-6f, file + ": the water");
                 Assert.AreEqual(20f, prefab.transform.Find("Water").localScale.x, file + ": as wide as the map (Unity's plane is 10 units wide)");
                 // Column 4 holds the value 0.125, the water cursor: the first land. The shore
                 // is a slope through the water's level midway between it and column 3.
-                Assert.Greater(Ground(4), 0.118f, file + ": the first land is above the water");
-                Assert.Less(Ground(3), 0.118f, file + ": the last water is under it");
-                Assert.AreEqual(0.118f, (Ground(3) + Ground(4)) / 2, 1e-3f, file + ": the shoreline");
-                Assert.AreEqual(-0.08f, Ground(1), 1e-3f, file + ": the sea bed, just under the water");
+                Assert.Greater(Ground(4), -0.062f, file + ": the first land is above the water");
+                Assert.Less(Ground(3), -0.062f, file + ": the last water is under it");
+                Assert.AreEqual(-0.062f, (Ground(3) + Ground(4)) / 2, 1e-3f, file + ": the shoreline");
+                Assert.AreEqual(-0.26f, Ground(1), 1e-3f, file + ": the sea bed, just under the water");
                 // Unity draws distant terrain with fewer triangles while that moves nothing up or
                 // down by more than this many pixels. A shore that is a step of a quarter of a
                 // unit is under five pixels from quite near, and blurring the step moves the
                 // waterline a long way sideways: the coast went blocky. So the finest setting.
                 Assert.AreEqual(1f, terrain.heightmapPixelError, file + ": the coast stays sharp from far away");
-                Assert.AreEqual(0.18f + 10f, Ground(32), 1e-3f, file + ": and the peak its height above it");
+                Assert.AreEqual(10f, Ground(32), 1e-3f, file + ": and the peak its height above the city");
             }
         }
 
@@ -347,8 +349,8 @@ namespace Dystopographika.Tests
             var terrain = Load<GameObject>(Custom).GetComponentInChildren<Terrain>();
             float Ground(int column) => terrain.transform.localPosition.y + terrain.terrainData.GetHeight(column, 16);
             // Column 4 holds the value 0.125, the water cursor: the shoreline.
-            Assert.AreEqual(0.118f, Ground(4), 1e-3f, "the shoreline, at the water's level");
-            Assert.AreEqual(-0.08f, Ground(3), 1e-3f, "the sea bed, right beside it");
+            Assert.AreEqual(-0.062f, Ground(4), 1e-3f, "the shoreline, at the water's level");
+            Assert.AreEqual(-0.26f, Ground(3), 1e-3f, "the sea bed, right beside it");
         }
 
         [Test]
@@ -884,8 +886,8 @@ namespace Dystopographika.Tests
             LandscapeBuilder.Make(settings, new Heightmap(33, 33, values));
 
             var terrain = Load<GameObject>(Custom).GetComponentInChildren<Terrain>();
-            Assert.AreEqual(0.18f, terrain.transform.localPosition.y + terrain.terrainData.GetHeight(16, 16), 1e-4f, "the pit is gone: level with the land around it");
-            Assert.AreEqual(10.18f, terrain.transform.localPosition.y + terrain.terrainData.GetHeight(0, 32), 1e-3f, "the peak at the map's edge is not");
+            Assert.AreEqual(0f, terrain.transform.localPosition.y + terrain.terrainData.GetHeight(16, 16), 1e-4f, "the pit is gone: level with the land around it");
+            Assert.AreEqual(10f, terrain.transform.localPosition.y + terrain.terrainData.GetHeight(0, 32), 1e-3f, "the peak at the map's edge is not");
         }
 
         // The limit is an area in pixels of the heightmap file. The preview and the

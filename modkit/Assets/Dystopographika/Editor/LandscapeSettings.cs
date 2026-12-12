@@ -105,34 +105,25 @@ namespace Dystopographika
         public string thumbnailPath = "";
 
         /// <summary>
-        /// Where the Night City mod draws its roads and its water, and where its terrain
-        /// lies under that water, in units above the level the game stands buildings on
-        /// (y = 0). Measured from its meshes.
+        /// How far below the city plane the water lies, in units (12 m). The city plane
+        /// is drawn where the game stands its buildings, at y = 0, on every map. The
+        /// game draws its snapping guides 0.02 above that level, and whatever is drawn
+        /// nearer the camera hides them. Maps with water were once drawn 0.18 up, with
+        /// the water at 0.118: the levels of the Night City mod's roads and water, so
+        /// that a building over the water stood in it. The guides lay buried under
+        /// both. Now a building over the water stands this far above it. The distance
+        /// is the one between Night City's roads and its water.
         /// </summary>
-        public const float NightCityGround = 0.18f, NightCityWater = 0.118f, NightCitySeaBed = -0.08f;
+        public float WaterDrop => 0.062f;
 
         /// <summary>
-        /// How far above the level buildings stand on the city plane is drawn. The game
-        /// lets a building stand wherever a landscape's colliders are at that level, and
-        /// ours has one flat sheet there under the whole map, as Night City has. So
-        /// some buildings stand over the water, and with the land drawn at their level
-        /// and the water below it those hover. The land is drawn a little higher, as
-        /// Night City draws it, and the water between the two: every building is then
-        /// sunk a little into what is drawn, and one over the water stands in it. A dry
-        /// map has no water to stand in and is left alone.
+        /// How far below the city plane the sea bed lies: as far as Night City's terrain
+        /// lies under its roads, 0.26 units. Nothing is built on the terrain, so the bed
+        /// has no need to be deep, and a deep one made the water look like a canyon
+        /// from above. On a dry map this is the heightmap's lowest point, at the lowest
+        /// depth.
         /// </summary>
-        public float GroundLift => waterPlane ? NightCityGround : 0f;
-
-        /// <summary>How far below the drawn city plane the water lies: the little that Night City's levels leave.</summary>
-        public float WaterDrop => NightCityGround - NightCityWater;
-
-        /// <summary>
-        /// How far below the drawn city plane the sea bed lies: the little that Night
-        /// City's levels leave. Nothing is built on the terrain, so the bed has no need
-        /// to be deep, and a deep one made the water look like a canyon from above. On
-        /// a dry map this is the heightmap's lowest point, at the lowest depth.
-        /// </summary>
-        public float BedDrop => waterPlane ? NightCityGround - NightCitySeaBed : Units(lowestDepthMetres);
+        public float BedDrop => waterPlane ? 0.26f : Units(lowestDepthMetres);
 
         /// <summary>How far above the city plane the heightmap's highest point stands, in units.</summary>
         public float PeakRise => Units(peakHeightMetres);

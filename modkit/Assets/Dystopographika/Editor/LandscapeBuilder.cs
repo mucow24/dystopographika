@@ -334,15 +334,15 @@ namespace Dystopographika
             {
                 var ground = new GameObject("Terrain");
                 ground.transform.SetParent(root.transform, false);
-                // Everything drawn is raised by the ground lift. The sheet below is not.
-                ground.transform.localPosition = new Vector3(-settings.WorldSize / 2, shape.BaseY + settings.GroundLift, -settings.WorldSize / 2);
+                // The city plane lies at y = 0, the level of the sheet below.
+                ground.transform.localPosition = new Vector3(-settings.WorldSize / 2, shape.BaseY, -settings.WorldSize / 2);
                 var terrain = ground.AddComponent<Terrain>();
                 terrain.terrainData = terrainData;
                 terrain.materialTemplate = terrainMaterial;
                 terrain.drawInstanced = true;
                 terrain.shadowCastingMode = ShadowCastingMode.TwoSided;
                 // Unity draws distant terrain with fewer triangles, as long as that moves
-                // nothing up or down by more than this many pixels. At Night City's levels
+                // nothing up or down by more than this many pixels. On a map with water
                 // the shore is a step of a quarter of a unit, which is under Unity's usual
                 // five pixels from quite near, and blurring the step moves the waterline a
                 // long way sideways. So there the terrain gets the finest setting.
@@ -353,7 +353,7 @@ namespace Dystopographika
                     GameObject water = GameObject.CreatePrimitive(PrimitiveType.Plane);
                     water.name = "Water";
                     water.transform.SetParent(root.transform, false);
-                    water.transform.localPosition = new Vector3(0f, settings.GroundLift - settings.WaterDrop, 0f);
+                    water.transform.localPosition = new Vector3(0f, -settings.WaterDrop, 0f);
                     // Unity's plane is 10 units wide.
                     water.transform.localScale = new Vector3(settings.WorldSize / 10, 1f, settings.WorldSize / 10);
                     water.GetComponent<MeshRenderer>().sharedMaterial = waterMaterial;

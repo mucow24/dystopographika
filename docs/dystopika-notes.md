@@ -9,6 +9,7 @@ Where a fact comes from is marked:
 - **[DLL]**: read from the ModKit's two compiled assemblies, template v1.2.2.
 - **[WS]**: read from the files of landscape mods on the Steam Workshop.
 - **[seen]**: seen in the game, with the date.
+- **[code]**: read from the game's own build with Cpp2IL, with the build's date.
 
 Everything here was true of the game at v1.7.11 and ModKit 1.2.2 (August 2026). A
 game update can change any of it.
@@ -58,6 +59,20 @@ The game spawns the prefab at the centre of the city grid. It never scales it.
   followed a sea bed, ground down to about 0.45 below the plane got crosses and
   ground from about 0.47 down got none **[seen, Miami]**; over the flat collider a
   unit down they showed all the same. The two observations are not reconciled.
+- **The snapping guides are drawn 0.02 above the level a building stands on, and
+  anything drawn nearer the camera hides them [code, experimental build of
+  2026-12-11]**. The update that adds snapping draws a grid of guide lines on the
+  ground while the snapping key is held. `BuildingSnapWidget` draws it with the
+  Shapes library: at the y of the building or prop being snapped plus a constant
+  `GridLift` of 0.02, after the see-through things, with the depth test "less or
+  equal". On the ground that y is the collider's, zero. So a landscape that draws
+  its land or water more than 0.02 above the level buildings stand on buries the
+  guides. Reported from the game on 2026-12-12: no guides on our
+  maps with water, then drawn 0.18 up (NYC, Miami, O'ahu, Chicago, Gibraltar); no
+  guides on Night City's land; guides on our dry Mars Crater map, drawn at zero.
+  Night City's author says they show on that mod's water. With the land of a map
+  with water drawn at zero and its water below that, the guides show **[seen
+  2026-12-12]**. The class is not in the build of November 2026.
 - The example's plateau is at y = +0.007 and takes buildings. Hills at +2 do not.
   The tolerance in between is not published and not measured.
 - v1.7.0 (December 2025) listed a known issue: "Custom Landscapes with valleys
@@ -156,8 +171,10 @@ exactly; the concrete slab under the city runs from 0.000 to 0.100; the roads ar
 mostly at 0.18 and higher; the water is at 0.118; the terrain under the water lies
 at about −0.08, and elsewhere wanders between about −0.1 and +0.15. So every
 building is sunk 0.1 to 0.2 into what is drawn, on land and on water alike, and a
-small building over the water stands in it. The tool draws its land and water at
-these levels.
+small building over the water stands in it. The tool drew its land and water at
+these levels until December 2026, when the game's snapping guides turned out to
+be buried under anything drawn that high (§2). It now draws its land at zero and
+keeps only the distances between these levels.
 
 **Water.** A low-poly mesh about 370 × 319 units, drawn with "UberStylizedWater", a
 third-party Shader Graph shader compiled into the mod. So a custom shader in a mod
@@ -302,4 +319,5 @@ markers every 50 units.
 - Workshop landscape mods inspected on disk: [Cyberpunk District / Night City](https://steamcommunity.com/sharedfiles/filedetails/?id=3481319601), [Triple River](https://steamcommunity.com/sharedfiles/filedetails/?id=3766383201), [Davy Jones](https://steamcommunity.com/sharedfiles/filedetails/?id=3548824423), [Nueva Isla Salvación](https://steamcommunity.com/sharedfiles/filedetails/?id=3670290023), [Post Nuclear](https://steamcommunity.com/sharedfiles/filedetails/?id=3676046488). Descriptions also read for [River Valley](https://steamcommunity.com/workshop/filedetails/?id=3481713968), [Pandaemonium](https://steamcommunity.com/sharedfiles/filedetails/?id=3665751575) and [Hamster Off-Grid](https://steamcommunity.com/sharedfiles/filedetails/?id=3610175803).
 - Cyberpunk District's change notes, read 2026-11-24 for the history of its colliders: https://steamcommunity.com/sharedfiles/filedetails/changelog/3481319601
 - ModKit template v1.2.2: `Assets/Plugins/Neo3.ModKit.Public*.dll` read with System.Reflection.Metadata; the example landscape parsed with UnityPy.
+- The game's own code, Steam branch `experimental`, build 27321910 of 2026-12-11: class layouts and method bodies dumped with Cpp2IL 2022.1 (`--output-as diffable-cs` and `isil`). The game is an IL2CPP build, so this is the only way to read it. Read for the snapping guides: `Neo3.Game.Cursor.Snapping.BuildingSnapWidget` (`GridLift`, `LayoutGrid`, `DrawShapes`).
 - Unity: [EditorUtility.DisplayDialog](https://docs.unity3d.com/ScriptReference/EditorUtility.DisplayDialog.html).

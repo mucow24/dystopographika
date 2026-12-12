@@ -312,8 +312,6 @@ namespace Dystopographika
             var terrain = landscape.GetComponentInChildren<Terrain>();
             Transform sheet = landscape.transform.Find("Water");
             if (terrain == null) return Vector3.zero;
-            // On a map with water the city plane is drawn at Night City's level, and on a dry one where buildings stand.
-            float planeLevel = sheet != null ? LandscapeSettings.NightCityGround : 0f;
             TerrainData data = terrain.terrainData;
             Vector3 corner = terrain.transform.position;
             int cells = Mathf.FloorToInt(data.size.x / Cell);
@@ -324,7 +322,8 @@ namespace Dystopographika
                 {
                     float height = corner.y + data.GetInterpolatedHeight((x + 0.5f) * Cell / data.size.x, (z + 0.5f) * Cell / data.size.z);
                     water[x, z] = sheet != null && height < sheet.position.y;
-                    plane[x, z] = Mathf.Abs(height - planeLevel) < 0.01f;
+                    // The city plane is drawn where buildings stand, at y = 0, with water or without.
+                    plane[x, z] = Mathf.Abs(height) < 0.01f;
                 }
             }
             Vector2Int? coast = LargestCoast(plane, water) ?? NearestPlane(plane);
